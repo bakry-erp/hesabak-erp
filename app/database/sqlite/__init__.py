@@ -1,0 +1,14 @@
+"""SQLite persistence primitives for the local Wizan desktop runtime."""
+
+from .backup import SQLiteIntegrityError, create_backup, restore_backup, verify_database
+from .engine import build_sqlite_url, create_local_engine, create_session_factory
+
+__all__ = [
+    "SQLiteIntegrityError",
+    "build_sqlite_url",
+    "create_backup",
+    "create_local_engine",
+    "create_session_factory",
+    "restore_backup",
+    "verify_database",
+]
