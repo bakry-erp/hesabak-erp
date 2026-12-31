@@ -1,8 +1,8 @@
 """Verified SQLite backup and restore helpers.
 
 Use SQLite's backup API rather than copying a live database file: WAL contents
-are included in a consistent snapshot. Restore validates a temporary candidate
-and preserves an emergency copy before replacing the active database.
+are included in a consistent snapshot. Restore validates a temporary candidate,
+preserves an emergency copy, removes stale sidecars, then replaces the database.
 """
 from __future__ import annotations
 
@@ -75,7 +75,7 @@ def restore_backup(
 
     All application connections to the active database must be closed before
     calling this function. The candidate is verified before the active file is
-    replaced. The emergency snapshot is retained even if replacement fails.
+    replaced. The emergency snapshot is retained if replacement fails.
     """
     target = Path(database_path).resolve()
     source = Path(backup_path).resolve()
@@ -95,15 +95,20 @@ def restore_backup(
         _snapshot(source, candidate)
 
         if target.exists():
-            if emergency_backup_path is None:
-                emergency = target.with_name(f"{target.name}.emergency")
-            else:
-                emergency = Path(emergency_backup_path).resolve()
+            emergency = (
+                Path(emergency_backup_path).resolve()
+                if emergency_backup_path is not None
+                else target.with_name(f"{target.name}.emergency")
+            )
             if emergency in {target, source, candidate}:
                 raise ValueError("emergency backup path must be a separate file")
             create_backup(target, emergency)
 
+        # Connections must be closed by the caller. Remove stale WAL/SHM files
+        # from the old database so they cannot be replayed over the restored DB.
         os.replace(candidate, target)
+        for suffix in ("-wal", "-shm"):
+            Path(f"{target}{suffix}").unlink(missing_ok=True)
         verify_database(target)
         return emergency
     finally:

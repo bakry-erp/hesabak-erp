@@ -1,8 +1,7 @@
 """Local SQLite engine configuration for Wizan ERP.
 
-The SQLite database is a per-installation local file. This module deliberately
-does not implement PostgreSQL RLS or network database access; tenant/company
-authorization must be enforced by the application service layer.
+SQLite is a per-installation local file. PostgreSQL RLS and database roles are
+not available here; tenant isolation is enforced by the application layer.
 """
 from __future__ import annotations
 
@@ -10,8 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from sqlalchemy import event
-from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker, create_async_engine
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
 
 
 def build_sqlite_url(database_path: str | Path) -> str:
@@ -27,7 +25,7 @@ def create_local_engine(
     busy_timeout_ms: int = 30_000,
     echo: bool = False,
 ) -> AsyncEngine:
-    """Create an async SQLite engine with safe per-connection pragmas."""
+    """Create an async SQLite engine with WAL and safe per-connection pragmas."""
     if busy_timeout_ms < 1:
         raise ValueError("busy_timeout_ms must be positive")
 
@@ -41,6 +39,7 @@ def create_local_engine(
     def _configure_sqlite(dbapi_connection: Any, _connection_record: Any) -> None:
         cursor = dbapi_connection.cursor()
         try:
+            cursor.execute("PRAGMA journal_mode=WAL")
             cursor.execute("PRAGMA foreign_keys=ON")
             cursor.execute(f"PRAGMA busy_timeout={int(busy_timeout_ms)}")
             cursor.execute("PRAGMA synchronous=FULL")

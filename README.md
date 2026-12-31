@@ -1,51 +1,29 @@
-# وِزان ERP | Wizan ERP
+# Wizan ERP — Offline SQLite foundation
 
-نظام ERP عربي لإدارة الحسابات والأعمال، يستهدف إصدار Windows مكتبيًا يعمل **دون اتصال بالإنترنت** ويستخدم **SQLite محليًا فقط**.
+The target Windows edition is a local desktop application with a local API and
+one SQLite database file. The runtime must not require Docker, PostgreSQL,
+cloud services, internet access, or remote assets.
 
-## القرار المعماري الملزم
+## Current repository contents
 
-- قاعدة البيانات الوحيدة وقت التشغيل: SQLite داخل جهاز المستخدم.
-- لا PostgreSQL أو MySQL أو Supabase أو Neon أو Firebase.
-- لا Docker أو خادم سحابي أو تسجيل دخول خارجي مطلوب للتشغيل.
-- خدمات التطبيق تعمل محليًا على الجهاز، والواجهة تتصل بها عبر loopback فقط.
-- لا تُجرى اتصالات خارجية عند بدء التشغيل أو أثناء العمليات اليومية.
-- فحص التحديثات اختياري ويدوي فقط، ولا يعطل العمل دون إنترنت.
-- النسخ الاحتياطي والاستعادة محليان مع التحقق من سلامة قاعدة البيانات.
+- `app/database/sqlite/`: initial SQLite engine and verified backup/restore primitives.
+- `desktop/`: Windows desktop host and installer foundation.
+- `web/`: React UI source.
+- `migrations/`: existing migration history requiring dialect conversion.
+- `tests/`: unit, integration, security and accounting tests.
+- `scripts/check_sqlite_compat.py`: scanner for PostgreSQL-specific constructs.
 
-## المعمارية المستهدفة
+## Important migration boundary
 
-```text
-Windows Desktop Host
-  ├── React + TypeScript UI (bundled local assets)
-  ├── Local FastAPI service (127.0.0.1 only)
-  ├── SQLAlchemy + SQLite
-  ├── Local files (attachments / exports / backups)
-  └── No cloud / no external runtime dependency
-```
+The source archive currently uses PostgreSQL + asyncpg and PostgreSQL row-level
+security. The SQLite adapter is a foundation, not a completed migration.
+Alembic revisions, JSONB columns, RLS dependencies, tenant scoping, startup
+lifecycle, desktop packaging and integration tests must all be converted before
+the app can be called fully offline.
 
-سيُحزم المضيف والخدمات والواجهة والاعتماديات اللازمة داخل مثبت Windows. لا يُعد وجود localhost اتصالًا بالإنترنت؛ يجب حصره على loopback وعدم فتح منفذ LAN افتراضيًا.
-
-## الحالة الحالية
-
-هذا المستودع يحتوي على هيكل تأسيسي وقرارات معمارية وخطة مراجعة. لم تُرفع بعد ملفات المصدر الكاملة من أرشيف المشروع الأصلي، ولم يُنفذ تحويل PostgreSQL إلى SQLite أو اختبار تشغيل فعلي. لا تعتبر النسخة الحالية تطبيقًا جاهزًا للتثبيت.
-
-## الوثائق
-
-- [قرار المعمارية: Offline + SQLite](docs/ARCHITECTURE_OFFLINE_SQLITE_AR.md)
-- [مراجعة المستودعات ومصادر الاستفادة](docs/REPOSITORY_REVIEW_AR.md)
-- [قائمة التنفيذ والقبول](docs/IMPLEMENTATION_CHECKLIST_AR.md)
-- [سجل المصادر والتراخيص](docs/UPSTREAM_SOURCES.md)
-
-## هيكل المستودع
-
-- `app/`: الخدمات وقواعد العمل وطبقة SQLite والوحدات.
-- `web/`: واجهة React محلية مضمّنة.
-- `desktop/`: مضيف Windows والمثبت والحزم.
-- `migrations/`: ترحيلات SQLite.
-- `tests/`: اختبارات الوحدة والتكامل والعمل دون اتصال.
-- `deploy/`: إعدادات بناء Windows والنسخ الاحتياطي.
-- `docs/`: القرارات والتوثيق وأدلة التشغيل.
-
-## الترخيص
-
-يجب الاحتفاظ بإشعار MIT وحقوق المصدر الأصلي Al-Mahmoud Accounting ERP، وإضافة إشعارات أي مكونات خارجية تُدمج لاحقًا. راجع سجل المصادر قبل نقل أي كود.
+See:
+- `docs/ARCHITECTURE_OFFLINE_SQLITE_AR.md`
+- `docs/REPOSITORY_REVIEW_AR.md`
+- `docs/IMPLEMENTATION_CHECKLIST_AR.md`
+- `docs/PROJECT_STRUCTURE_AR.md`
+- `docs/decisions/0001-local-sqlite-runtime.md`
