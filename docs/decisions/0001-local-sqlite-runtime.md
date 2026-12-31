@@ -8,12 +8,16 @@ Use one local SQLite database per installation. SQLAlchemy remains the persisten
 
 ## Adaptations
 
-- PostgreSQL row-level security is replaced by mandatory company-scoped service/repository queries and authorization checks.
+- PostgreSQL row-level security is replaced by an ORM tenant filter bound to the authenticated session and write-time tenant validation. Service methods must still validate company membership and raw SQL access must be reviewed.
 - PostgreSQL roles and transaction-local settings are removed from the SQLite request path.
 - PostgreSQL JSONB columns become SQLAlchemy JSON columns with JSON serialization tests.
 - Partial unique indexes must declare both `sqlite_where` and any retained PostgreSQL predicate while the migration compatibility window exists.
 - All Alembic revisions must be reviewed for dialect-specific DDL before SQLite migration is enabled.
-- Database writes remain short and transactional because SQLite serializes writers.
+- All SQLite writes remain short and transactional because SQLite serializes writers.
+
+## Backup and restore
+
+Use SQLite's online backup API to capture a consistent snapshot, including committed WAL content. Verify both `integrity_check` and `foreign_key_check`. Restore to a temporary database, verify it, create an emergency snapshot of the current database, close all application connections, remove stale WAL/SHM sidecars and then atomically replace the database file.
 
 ## Acceptance conditions
 
