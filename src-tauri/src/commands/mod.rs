@@ -1,6 +1,7 @@
 pub mod accounting;
 pub mod auth;
 pub mod backup;
+pub mod branches;
 pub mod customers;
 pub mod guard;
 pub mod finance;
