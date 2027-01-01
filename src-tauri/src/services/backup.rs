@@ -1,5 +1,4 @@
-use std::fs;
-use std::{path::{Path, PathBuf}, sync::{Arc, RwLock}};
+use std::{fs, path::{Path, PathBuf}, sync::{Arc, RwLock}};
 
 use chrono::Local;
 use serde::Serialize;
@@ -40,7 +39,7 @@ impl BackupService {
 
         Self {
             db_path,
-            backup_dir,
+            backup_dir: Arc::new(RwLock::new(backup_dir)),
             max_backups: 7,
         }
     }
@@ -138,7 +137,8 @@ impl BackupService {
             ));
         }
 
-        let backup_dir = self.backup_directory();\n        fs::create_dir_all(&backup_dir).map_err(|error| {
+        let backup_dir = self.backup_directory();
+        fs::create_dir_all(&backup_dir).map_err(|error| {
             AppError::new(
                 "BACKUP_FAILED",
                 "فشل إنشاء النسخة الاحتياطية",
@@ -147,7 +147,7 @@ impl BackupService {
         })?;
 
         let filename = format!("pos_{}.db", Local::now().format("%Y%m%d_%H%M%S"));
-        let backup_dir = self.backup_directory();\n        let backup_path = backup_dir.join(filename);
+        let backup_path = backup_dir.join(filename);
 
         fs::copy(&self.db_path, &backup_path).map_err(|error| {
             AppError::new(
@@ -190,12 +190,21 @@ impl BackupService {
     }
 
     pub fn list_backups(&self) -> Vec<BackupInfo> {
-        let mut backups: Vec<BackupInfo> = self
-            .backup_paths()
-            .into_iter()
+        let directory = self.backup_directory();
+        let entries = match fs::read_dir(directory) {
+            Ok(entries) => entries,
+            Err(_) => return Vec::new(),
+        };
+        let mut backups: Vec<BackupInfo> = entries.flatten()
+            .map(|entry| entry.path())
+            .filter(|path| {
+                path.is_file() && matches!(
+                    path.extension().and_then(|value| value.to_str()).unwrap_or_default().to_ascii_lowercase().as_str(),
+                    "db" | "sqlite" | "json" | "csv"
+                )
+            })
             .filter_map(|path| Self::backup_info_from_path(&path).ok())
             .collect();
-
         backups.sort_by(|left, right| right.filename.cmp(&left.filename));
         backups
     }
@@ -283,28 +292,13 @@ impl BackupService {
     }
 
     fn backup_paths(&self) -> Vec<PathBuf> {
-        let mut paths = Vec::new();
-
-        let backup_dir = self.backup_directory();\n        let entries = match fs::read_dir(backup_dir) {
-            Ok(entries) => entries,
-            Err(_) => return paths,
-        };
-
-        for entry in entries.flatten() {
-            let path = entry.path();
-
-            let is_db_file = path
-                .extension()
-                .and_then(|value| value.to_str())
-                .map(|value| value.eq_ignore_ascii_case("db"))
-                .unwrap_or(false);
-
-            if is_db_file {
-                paths.push(path);
-            }
+        let directory = self.backup_directory();
+        match fs::read_dir(directory) {
+            Ok(entries) => entries.flatten().map(|entry| entry.path())
+                .filter(|path| path.extension().and_then(|value| value.to_str()).map(|value| value.eq_ignore_ascii_case("db")).unwrap_or(false))
+                .collect(),
+            Err(_) => Vec::new(),
         }
-
-        paths
     }
 }
 
@@ -334,7 +328,7 @@ mod tests {
 
         assert_eq!(service.db_path, database_path);
         assert_eq!(
-            service.backup_dir,
+            service.backup_directory(),
             database_path.parent().unwrap().join("backups")
         );
     }
@@ -351,7 +345,7 @@ mod tests {
         let db_path = app_dir.join("pos.db");
         let service = BackupService {
             db_path: db_path.clone(),
-            backup_dir,
+            backup_dir: Arc::new(RwLock::new(backup_dir)),
             max_backups: 7,
         };
         (service, db_path)
