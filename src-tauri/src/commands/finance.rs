@@ -533,12 +533,22 @@ async fn record_invoice_payment_impl(
     method: String,
     session_id: Option<i64>,
 ) -> Result<InvoiceRow, AppError> {
+    record_invoice_payment_impl_as(pool, invoice_id, amount_millieme, method, session_id, None).await
+}
+
+async fn record_invoice_payment_impl_as(
+    pool: &DbPool,
+    invoice_id: i64,
+    amount_millieme: i64,
+    method: String,
+    session_id: Option<i64>,
+    created_by: Option<i64>,
+) -> Result<InvoiceRow, AppError> {
     if amount_millieme <= 0 {
         return Err(AppError::validation("المبلغ يجب أن يكون أكبر من صفر"));
     }
 
     let mut tx = pool.begin().await?;
-
     let invoice = sqlx::query_as::<_, InvoiceRow>("SELECT * FROM invoices WHERE id = ?")
         .bind(invoice_id)
         .fetch_optional(&mut *tx)
@@ -552,7 +562,6 @@ async fn record_invoice_payment_impl(
             "Invoice is already fully paid",
         ));
     }
-
     let customer_id = invoice.customer_id.ok_or_else(|| {
         AppError::new(
             "INVOICE_NO_CUSTOMER",
@@ -560,19 +569,19 @@ async fn record_invoice_payment_impl(
             "Invoice has no customer",
         )
     })?;
-
     let remaining = invoice.total_millieme - invoice.paid_millieme;
     if amount_millieme > remaining {
         return Err(AppError::validation("المبلغ يتجاوز المتبقي على الفاتورة"));
     }
+    let balance_before: i64 = sqlx::query_scalar(
+        "SELECT balance_millieme FROM customers WHERE id=?",
+    )
+    .bind(customer_id)
+    .fetch_one(&mut *tx)
+    .await?;
 
     let new_paid = invoice.paid_millieme + amount_millieme;
-    let new_status = if new_paid >= invoice.total_millieme {
-        "paid"
-    } else {
-        "partial"
-    };
-
+    let new_status = if new_paid >= invoice.total_millieme { "paid" } else { "partial" };
     sqlx::query("UPDATE invoices SET paid_millieme = ?, status = ? WHERE id = ?")
         .bind(new_paid)
         .bind(new_status)
@@ -580,7 +589,7 @@ async fn record_invoice_payment_impl(
         .execute(&mut *tx)
         .await?;
 
-    sqlx::query(
+    let payment_result = sqlx::query(
         r#"
         INSERT INTO payments (entity_type, entity_id, amount_millieme, direction, method, reference_invoice_id, session_id)
         VALUES ('customer', ?, ?, 'in', ?, ?, ?)
@@ -600,6 +609,13 @@ async fn record_invoice_payment_impl(
         .execute(&mut *tx)
         .await?;
 
+    post_customer_payment(
+        &mut tx,
+        payment_result.last_insert_rowid(),
+        balance_before.max(0).min(amount_millieme),
+        created_by,
+    )
+    .await?;
     tx.commit().await?;
 
     sqlx::query_as::<_, InvoiceRow>("SELECT * FROM invoices WHERE id = ?")
@@ -621,9 +637,9 @@ pub async fn create_expense(
     description: Option<String>,
     session_id: Option<i64>,
 ) -> Result<Expense, AppError> {
-    guard::require_role(&sessions, &pool, token, guard::ADMIN_OR_ACCOUNTANT).await?;
+    let user = guard::require_role(&sessions, &pool, token, guard::ADMIN_OR_ACCOUNTANT).await?;
 
-    create_expense_impl(&pool, amount_millieme, category_id, description, session_id).await
+    create_expense_impl_as(&pool, amount_millieme, category_id, description, session_id, Some(user.id)).await
 }
 
 #[tauri::command]
@@ -691,9 +707,9 @@ pub async fn record_customer_payment(
     notes: Option<String>,
     session_id: Option<i64>,
 ) -> Result<Payment, AppError> {
-    guard::require_role(&sessions, &pool, token, guard::ADMIN_OR_ACCOUNTANT).await?;
+    let user = guard::require_role(&sessions, &pool, token, guard::ADMIN_OR_ACCOUNTANT).await?;
 
-    record_customer_payment_impl(&pool, customer_id, amount_millieme, method, notes, session_id)
+    record_customer_payment_impl_as(&pool, customer_id, amount_millieme, method, notes, session_id, Some(user.id))
         .await
 }
 
@@ -708,9 +724,9 @@ pub async fn record_supplier_payment(
     notes: Option<String>,
     session_id: Option<i64>,
 ) -> Result<Payment, AppError> {
-    guard::require_role(&sessions, &pool, token, guard::ADMIN_OR_ACCOUNTANT).await?;
+    let user = guard::require_role(&sessions, &pool, token, guard::ADMIN_OR_ACCOUNTANT).await?;
 
-    record_supplier_payment_impl(&pool, supplier_id, amount_millieme, method, notes, session_id)
+    record_supplier_payment_impl_as(&pool, supplier_id, amount_millieme, method, notes, session_id, Some(user.id))
         .await
 }
 
@@ -747,9 +763,9 @@ pub async fn record_invoice_payment(
     method: String,
     session_id: Option<i64>,
 ) -> Result<InvoiceRow, AppError> {
-    guard::require_role(&sessions, &pool, token, guard::ANY_ROLE).await?;
+    let user = guard::require_role(&sessions, &pool, token, guard::ANY_ROLE).await?;
 
-    record_invoice_payment_impl(&pool, invoice_id, amount_millieme, method, session_id).await
+    record_invoice_payment_impl_as(&pool, invoice_id, amount_millieme, method, session_id, Some(user.id)).await
 }
 
 // ── tests ───────────────────────────────────────────────────────────────────
