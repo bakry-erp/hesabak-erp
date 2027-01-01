@@ -29,3 +29,12 @@ VALUES('1220','متحصلات إلكترونية قيد التسوية','asset',
 UPDATE chart_of_accounts
 SET parent_id=(SELECT id FROM chart_of_accounts WHERE code='1200')
 WHERE code='1220';
+
+ALTER TABLE return_items
+ADD COLUMN unit_cost_millieme INTEGER NOT NULL DEFAULT 0 CHECK(unit_cost_millieme >= 0);
+
+UPDATE return_items
+SET unit_cost_millieme=COALESCE(
+  (SELECT ii.unit_cost_millieme FROM invoice_items ii WHERE ii.id=return_items.invoice_item_id),0
+)
+WHERE unit_cost_millieme=0;
