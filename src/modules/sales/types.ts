@@ -82,6 +82,7 @@ export type ShopInfo = {
   shopName: string;
   shopAddress: string;
   shopPhone: string;
+  shopIconName?: string;
 };
 
 export type InvoicePrintItem = {
