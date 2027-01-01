@@ -382,40 +382,40 @@ pub async fn post_sales_return(
     .fetch_one(&mut **tx)
     .await?;
 
-    let (base_return,): (i64,) = sqlx::query_as(
-        "SELECT COALESCE(SUM(CASE WHEN i.total_millieme>0
-                    THEN CAST(ri.total_millieme*(i.subtotal_millieme-i.discount_millieme)/i.total_millieme AS INTEGER)
-                    ELSE ri.total_millieme END),0)
-         FROM return_items ri
-         JOIN returns r ON r.id=ri.return_id
-         JOIN invoices i ON i.id=r.original_invoice_id
-         WHERE ri.return_id=?",
-    )
-    .bind(return_id)
-    .fetch_one(&mut **tx)
-    .await?;
-    let tax_return = (details.1 - base_return).max(0);
-
-    let mut lines = Vec::new();
-    if base_return > 0 {
-        lines.push(PostingLine {
-            account_code: "4200",
-            account_name: "مردودات وخصومات المبيعات",
-            account_type: "expense",
-            debit_millieme: base_return,
-            credit_millieme: 0,
-        });
-    }
-    if tax_return > 0 {
-        lines.push(PostingLine {
-            account_code: "2200",
-            account_name: "ضريبة القيمة المضافة المستحقة",
-            account_type: "liability",
-            debit_millieme: tax_return,
-            credit_millieme: 0,
-        });
-    }
     if details.1 > 0 {
+        let base_return: i64 = sqlx::query_scalar(
+            "SELECT COALESCE(SUM(CASE WHEN i.total_millieme>0
+                        THEN CAST(ri.total_millieme*(i.subtotal_millieme-i.discount_millieme)/i.total_millieme AS INTEGER)
+                        ELSE ri.total_millieme END),0)
+             FROM return_items ri
+             JOIN returns r ON r.id=ri.return_id
+             JOIN invoices i ON i.id=r.original_invoice_id
+             WHERE ri.return_id=?",
+        )
+        .bind(return_id)
+        .fetch_one(&mut **tx)
+        .await?;
+        let tax_return = (details.1 - base_return).max(0);
+
+        let mut lines = Vec::new();
+        if base_return > 0 {
+            lines.push(PostingLine {
+                account_code: "4200",
+                account_name: "مردودات وخصومات المبيعات",
+                account_type: "expense",
+                debit_millieme: base_return,
+                credit_millieme: 0,
+            });
+        }
+        if tax_return > 0 {
+            lines.push(PostingLine {
+                account_code: "2200",
+                account_name: "ضريبة القيمة المضافة المستحقة",
+                account_type: "liability",
+                debit_millieme: tax_return,
+                credit_millieme: 0,
+            });
+        }
         if details.2 == "cash" {
             lines.push(PostingLine {
                 account_code: "1110",
@@ -441,19 +441,18 @@ pub async fn post_sales_return(
                 credit_millieme: details.1,
             });
         }
-    }
 
-    if details.1 > 0 {
-    post_balanced_entry(
-        tx,
-        &details.0,
-        "إثبات مردودات مبيعات",
-        "sales_return",
-        return_id,
-        created_by,
-        &lines,
-    )
-    .await?;
+        post_balanced_entry(
+            tx,
+            &details.0,
+            "إثبات مردودات مبيعات",
+            "sales_return",
+            return_id,
+            created_by,
+            &lines,
+        )
+        .await?;
+    }
 
     let cogs: i64 = sqlx::query_scalar(
         "SELECT COALESCE(SUM(qty*unit_cost_millieme),0) FROM return_items WHERE return_id=?",
@@ -491,7 +490,6 @@ pub async fn post_sales_return(
     }
     Ok(())
 }
-
 
 /// Reverses the most recent posted purchase-invoice entry before an edit.
 /// The original remains immutable; the reversal is a separate, balanced posted entry.
