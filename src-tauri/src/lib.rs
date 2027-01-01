@@ -102,6 +102,101 @@ async fn get_db_info(
     })
 }
 
+/// Runs a no-network diagnostic against the exact SQLite engine and data path
+/// used by the desktop application. The Windows CI invokes this mode while an
+/// outbound Internet firewall rule is applied to the executable.
+pub fn verify_local_runtime() -> i32 {
+    let runtime = match tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(runtime) => runtime,
+        Err(error) => {
+            eprintln!("LOCAL_RUNTIME_ERROR: unable to create Tokio runtime: {error}");
+            return 1;
+        }
+    };
+
+    runtime.block_on(async {
+        let pool = match db::init_db().await {
+            Ok(pool) => pool,
+            Err(error) => {
+                eprintln!("LOCAL_SQLITE_OPEN_ERROR: {error}");
+                return 1;
+            }
+        };
+
+        let result: Result<(), String> = async {
+            let integrity: String = sqlx::query_scalar("PRAGMA quick_check(1)")
+                .fetch_one(&pool)
+                .await
+                .map_err(|error| format!("SQLite quick_check failed: {error}"))?;
+            if integrity != "ok" {
+                return Err(format!("SQLite quick_check returned {integrity}"));
+            }
+
+            let journal_mode: String = sqlx::query_scalar("PRAGMA journal_mode")
+                .fetch_one(&pool)
+                .await
+                .map_err(|error| format!("Unable to read SQLite journal mode: {error}"))?;
+            if !journal_mode.eq_ignore_ascii_case("wal") {
+                return Err(format!("Expected SQLite WAL mode, found {journal_mode}"));
+            }
+
+            let required_tables: i64 = sqlx::query_scalar(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('users','customers','items','invoices')",
+            )
+            .fetch_one(&pool)
+            .await
+            .map_err(|error| format!("Unable to inspect local SQLite schema: {error}"))?;
+            if required_tables != 4 {
+                return Err(format!("Expected four core Hesabak tables, found {required_tables}"));
+            }
+
+            let mut transaction = pool.begin().await
+                .map_err(|error| format!("Unable to begin local SQLite write test: {error}"))?;
+            sqlx::query("CREATE TEMP TABLE hesabak_offline_smoke (value TEXT NOT NULL)")
+                .execute(&mut *transaction)
+                .await
+                .map_err(|error| format!("Unable to create local SQLite temporary table: {error}"))?;
+            sqlx::query("INSERT INTO hesabak_offline_smoke(value) VALUES ('offline-ok')")
+                .execute(&mut *transaction)
+                .await
+                .map_err(|error| format!("Unable to write to local SQLite: {error}"))?;
+            let value: String = sqlx::query_scalar("SELECT value FROM hesabak_offline_smoke LIMIT 1")
+                .fetch_one(&mut *transaction)
+                .await
+                .map_err(|error| format!("Unable to read from local SQLite: {error}"))?;
+            if value != "offline-ok" {
+                return Err("Local SQLite read-after-write verification failed".to_owned());
+            }
+            transaction.rollback().await
+                .map_err(|error| format!("Unable to roll back local SQLite smoke transaction: {error}"))?;
+
+            let path = db::database_file_path()
+                .map_err(|error| format!("Unable to resolve local SQLite path: {error}"))?;
+            let metadata = std::fs::metadata(&path)
+                .map_err(|error| format!("Local SQLite file is unavailable at {}: {error}", path.display()))?;
+            if metadata.len() == 0 {
+                return Err(format!("Local SQLite file is empty at {}", path.display()));
+            }
+            Ok(())
+        }.await;
+
+        pool.close().await;
+        match result {
+            Ok(()) => {
+                eprintln!("LOCAL_RUNTIME_OK: SQLite integrity, WAL, core schema and read/write passed.");
+                0
+            }
+            Err(error) => {
+                eprintln!("LOCAL_RUNTIME_FAILED: {error}");
+                1
+            }
+        }
+    })
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
