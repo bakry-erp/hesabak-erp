@@ -468,6 +468,26 @@ mod tests {
         assert_eq!(updated.credit_limit_millieme, 75000);
         assert!(updated.notes.is_none());
 
+        let receivables_balance: i64 = sqlx::query_scalar(
+            "SELECT COALESCE(SUM(jl.debit_millieme-jl.credit_millieme),0)
+             FROM journal_lines jl
+             JOIN chart_of_accounts a ON a.id=jl.account_id
+             JOIN journal_entries je ON je.id=jl.journal_entry_id
+             WHERE a.code='1400' AND je.status='posted'",
+        )
+        .fetch_one(&pool)
+        .await?;
+        assert_eq!(receivables_balance, 20000);
+
+        let opening_source_count: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM opening_balance_adjustments
+             WHERE entity_type='customer' AND entity_id=?",
+        )
+        .bind(created.id)
+        .fetch_one(&pool)
+        .await?;
+        assert_eq!(opening_source_count, 1);
+
         let deleted = delete_customer_impl(&pool, created.id).await?;
         assert!(deleted);
 
