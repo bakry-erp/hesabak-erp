@@ -39,11 +39,12 @@ import {
 import type { TabId } from "@/modules/settings/types";
 import { formatBytes } from "@/modules/settings/utils";
 import UsersManagement from "@/modules/settings/users";
+import { PasswordChangeSection } from "@/modules/settings/PasswordChangeSection";
 import { useAuthStore } from "@/store/authSlice";
 
 import { type SettingsValues, useSettings } from "../useSettings";
 
-export default function SettingsPage() {
+function AdminSettingsPage() {
   const canAccessUsers = useAuthStore((state) => state.canAccess("users"));
   const [activeTab, setActiveTab] = useState<TabId>("shop");
   const { settings, setSettings, isLoading, isSaving, saveSettings } =
@@ -54,7 +55,7 @@ export default function SettingsPage() {
     if (canAccessUsers) {
       tabs.push("users");
     }
-    tabs.push("backup", "advanced");
+    tabs.push("backup", "advanced", "password");
     return tabs;
   }, [canAccessUsers]);
 
@@ -386,6 +387,8 @@ export default function SettingsPage() {
 
       {activeTab === "users" && canAccessUsers ? <UsersManagement /> : null}
 
+      {activeTab === "password" ? <PasswordChangeSection /> : null}
+
       {activeTab === "backup" ? <BackupSection /> : null}
 
       {activeTab === "advanced" ? (
@@ -437,4 +440,27 @@ export default function SettingsPage() {
       ) : null}
     </div>
   );
+}
+
+
+function PasswordOnlySettingsPage() {
+  return (
+    <div className="space-y-6 p-6" dir="rtl">
+      <header>
+        <p className="text-xs font-semibold uppercase tracking-[0.3em] text-muted-foreground">
+          حساب المستخدم
+        </p>
+        <h1 className="mt-2 text-3xl font-semibold tracking-tight">إعدادات حسابي</h1>
+        <p className="mt-2 text-sm text-muted-foreground">
+          غيّر كلمة مرور حسابك دون التأثير على حسابات المستخدمين الآخرين.
+        </p>
+      </header>
+      <PasswordChangeSection />
+    </div>
+  );
+}
+
+export default function SettingsPage() {
+  const isAdmin = useAuthStore((state) => state.hasRole("admin"));
+  return isAdmin ? <AdminSettingsPage /> : <PasswordOnlySettingsPage />;
 }
