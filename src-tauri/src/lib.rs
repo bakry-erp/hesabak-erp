@@ -114,7 +114,13 @@ pub fn run() {
                     .fetch_optional(&pool).await.unwrap_or(None)
             });
             if let Some(path) = configured_backup_dir {
-                let _ = backup_service.set_backup_directory(std::path::PathBuf::from(path));
+                let path = std::path::PathBuf::from(path);
+                if backup_service.set_backup_directory(path.clone()).is_err() {
+                    // Keep the selected path even while a removable drive is offline.
+                    // Backup attempts must report the unavailable destination instead
+                    // of silently writing into the default folder.
+                    let _ = backup_service.remember_backup_directory(path);
+                }
             }
             let worker_pool = pool.clone();
             app.manage(pool);
