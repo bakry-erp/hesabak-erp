@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { open } from "@tauri-apps/plugin-dialog";
 import { relaunch } from "@tauri-apps/plugin-process";
 import {
-  Database, Download, FileJson, FileSpreadsheet, FolderOpen, Loader2,
+  Database, FileJson, FileSpreadsheet, FolderOpen, Loader2,
   RotateCcw, Upload, HardDrive, Wrench,
 } from "lucide-react";
 import { toast } from "sonner";
