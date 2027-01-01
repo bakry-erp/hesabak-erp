@@ -4,6 +4,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { parseAppError } from "@/modules/items/utils";
 import { useAuthStore } from "@/store/authSlice";
+import { invoke } from "@/shared/utils/invoke";
+import { BusinessIcon } from "@/shared/components/BusinessIcon";
 
 export function LoginPage() {
   const login = useAuthStore((state) => state.login);
@@ -11,10 +13,18 @@ export function LoginPage() {
   const [password, setPassword] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [branding, setBranding] = useState({ shopName: "حسابك ERP", shopIconName: "store" });
   const usernameRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     usernameRef.current?.focus();
+    let active = true;
+    void invoke<{ shop_name: string; shop_icon_name: string }>("get_public_branding", undefined, { toast: false })
+      .then((value) => {
+        if (active) setBranding({ shopName: value.shop_name || "حسابك ERP", shopIconName: value.shop_icon_name || "store" });
+      })
+      .catch(() => undefined);
+    return () => { active = false; };
   }, []);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -47,9 +57,12 @@ export function LoginPage() {
 
       <div className="w-full max-w-md rounded-3xl border border-border/70 bg-card/95 p-8 shadow-[0_30px_90px_rgba(15,23,42,0.12)] backdrop-blur">
         <div className="mb-8 text-center">
-          <p className="text-sm font-medium uppercase tracking-[0.32em] text-muted-foreground">
-            نظام نقطة البيع
-          </p>
+          <div className="mb-4 flex items-center justify-center gap-3">
+            <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+              <BusinessIcon name={branding.shopIconName} className="h-7 w-7" />
+            </span>
+            <p className="text-lg font-semibold text-foreground">{branding.shopName}</p>
+          </div>
           <h1 className="mt-3 text-3xl font-semibold tracking-tight text-foreground">
             تسجيل الدخول
           </h1>
