@@ -1,5 +1,5 @@
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::{path::{Path, PathBuf}, sync::{Arc, RwLock}};
 
 use chrono::Local;
 use serde::Serialize;
@@ -9,7 +9,7 @@ use crate::{db::DbPool, errors::AppError};
 #[derive(Clone, Debug)]
 pub struct BackupService {
     db_path: PathBuf,
-    backup_dir: PathBuf,
+    backup_dir: Arc<RwLock<PathBuf>>,
     max_backups: usize,
 }
 
@@ -45,6 +45,77 @@ impl BackupService {
         }
     }
 
+    pub fn backup_directory(&self) -> PathBuf {
+        self.backup_dir.read().unwrap_or_else(|poisoned| poisoned.into_inner()).clone()
+    }
+
+    pub fn set_backup_directory(&self, path: PathBuf) -> Result<(), AppError> {
+        if !path.is_absolute() {
+            return Err(AppError::new("INVALID_BACKUP_DIRECTORY", "مسار النسخ الاحتياطي يجب أن يكون مسارًا كاملاً", "Backup directory must be an absolute path"));
+        }
+        fs::create_dir_all(&path).map_err(|error| AppError::new(
+            "BACKUP_DIRECTORY_ERROR", "تعذر إنشاء مجلد النسخ الاحتياطي", &format!("Failed to create backup directory: {error}")
+        ))?;
+        let probe = path.join(format!(".hesabak-write-test-{}", std::process::id()));
+        fs::write(&probe, b"ok").map_err(|error| AppError::new(
+            "BACKUP_DIRECTORY_NOT_WRITABLE", "المجلد المحدد غير قابل للكتابة", &format!("Backup directory is not writable: {error}")
+        ))?;
+        let _ = fs::remove_file(probe);
+        *self.backup_dir.write().unwrap_or_else(|poisoned| poisoned.into_inner()) = path;
+        Ok(())
+    }
+
+    pub async fn create_json_backup(&self, pool: &DbPool) -> Result<PathBuf, AppError> {
+        sqlx::query("PRAGMA wal_checkpoint(TRUNCATE);").execute(pool).await?;
+        let dir = self.backup_directory();
+        fs::create_dir_all(&dir).map_err(|error| AppError::new(
+            "BACKUP_FAILED", "فشل إنشاء مجلد النسخ الاحتياطي", &error.to_string()
+        ))?;
+        let path = dir.join(format!("hesabak_{}.json", Local::now().format("%Y%m%d_%H%M%S")));
+        crate::services::backup_transfer::export_json(pool, &path).await?;
+        self.prune_formatted_backups("json", 14);
+        Ok(path)
+    }
+
+    pub async fn create_csv_backup(&self, pool: &DbPool) -> Result<PathBuf, AppError> {
+        sqlx::query("PRAGMA wal_checkpoint(TRUNCATE);").execute(pool).await?;
+        let dir = self.backup_directory();
+        fs::create_dir_all(&dir).map_err(|error| AppError::new(
+            "BACKUP_FAILED", "فشل إنشاء مجلد النسخ الاحتياطي", &error.to_string()
+        ))?;
+        let path = dir.join(format!("hesabak_{}.csv", Local::now().format("%Y%m%d_%H%M%S")));
+        crate::services::backup_transfer::export_csv(pool, &path).await?;
+        self.prune_formatted_backups("csv", 14);
+        Ok(path)
+    }
+
+    fn prune_formatted_backups(&self, extension: &str, keep: usize) {
+        let dir = self.backup_directory();
+        let mut files: Vec<PathBuf> = fs::read_dir(dir).into_iter().flatten().flatten()
+            .map(|entry| entry.path())
+            .filter(|path| path.extension().and_then(|value| value.to_str()) == Some(extension))
+            .collect();
+        files.sort();
+        let remove_count = files.len().saturating_sub(keep);
+        for path in files.into_iter().take(remove_count) {
+            let _ = fs::remove_file(path);
+        }
+    }
+
+    pub async fn restore_json_backup(&self, pool: &DbPool, source: PathBuf) -> Result<(), AppError> {
+        self.create_backup_with_checkpoint(pool).await?;
+        let db_path = self.db_path.clone();
+        let backup_dir = self.backup_directory();
+        crate::services::backup_transfer::import_json(pool, &db_path, &source, &backup_dir).await
+    }
+
+    pub async fn import_sqlite_backup(&self, pool: &DbPool, source: PathBuf) -> Result<(), AppError> {
+        self.create_backup_with_checkpoint(pool).await?;
+        let db_path = self.db_path.clone();
+        let backup_dir = self.backup_directory();
+        crate::services::backup_transfer::import_sqlite(pool, &db_path, &source, &backup_dir).await
+    }
+
     /// Flush the WAL into pos.db, then copy the file.
     ///
     /// Without the checkpoint, transactions committed since the last
@@ -67,7 +138,7 @@ impl BackupService {
             ));
         }
 
-        fs::create_dir_all(&self.backup_dir).map_err(|error| {
+        let backup_dir = self.backup_directory();\n        fs::create_dir_all(&backup_dir).map_err(|error| {
             AppError::new(
                 "BACKUP_FAILED",
                 "فشل إنشاء النسخة الاحتياطية",
@@ -76,7 +147,7 @@ impl BackupService {
         })?;
 
         let filename = format!("pos_{}.db", Local::now().format("%Y%m%d_%H%M%S"));
-        let backup_path = self.backup_dir.join(filename);
+        let backup_dir = self.backup_directory();\n        let backup_path = backup_dir.join(filename);
 
         fs::copy(&self.db_path, &backup_path).map_err(|error| {
             AppError::new(
@@ -214,7 +285,7 @@ impl BackupService {
     fn backup_paths(&self) -> Vec<PathBuf> {
         let mut paths = Vec::new();
 
-        let entries = match fs::read_dir(&self.backup_dir) {
+        let backup_dir = self.backup_directory();\n        let entries = match fs::read_dir(backup_dir) {
             Ok(entries) => entries,
             Err(_) => return paths,
         };
