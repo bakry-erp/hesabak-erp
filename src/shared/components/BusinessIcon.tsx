@@ -90,6 +90,11 @@ export function BusinessIcon({
   className?: string;
 }) {
   const selected = businessIcons.find((entry) => entry.name === name);
+  const selectedIndex = selected ? businessIcons.indexOf(selected) : 0;
+  const iconColors = [
+    "#d59b25", "#2563eb", "#0d9488", "#7c3aed", "#ea580c", "#0891b2",
+    "#16a34a", "#db2777", "#4f46e5", "#b45309", "#0284c7", "#65a30d",
+  ];
   const Icon = selected?.icon ?? Store;
-  return <Icon className={className} aria-hidden="true" />;
+  return <Icon className={className} color={iconColors[selectedIndex % iconColors.length]} aria-hidden="true" />;
 }
