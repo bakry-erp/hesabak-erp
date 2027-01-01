@@ -308,17 +308,36 @@ async fn create_purchase_invoice_impl(
         .execute(&mut *tx)
         .await?;
 
+        let (stock_before, average_before): (i64, i64) = sqlx::query_as(
+            "SELECT current_stock,average_cost_millieme FROM items WHERE id=?",
+        )
+        .bind(active_item.id)
+        .fetch_one(&mut *tx)
+        .await?;
+        let stock_after = stock_before + item.qty;
+        let new_average_cost = if stock_after > 0 {
+            let previous_value = i128::from(stock_before.max(0))
+                * i128::from(average_before.max(0));
+            let received_value = i128::from(item.qty) * i128::from(item.unit_cost_millieme);
+            i64::try_from((previous_value + received_value + i128::from(stock_after / 2)) / i128::from(stock_after))
+                .map_err(|_| AppError::validation("متوسط تكلفة المخزون تجاوز النطاق المسموح"))?
+        } else {
+            item.unit_cost_millieme
+        };
+
         sqlx::query(
             r#"
             UPDATE items SET
               current_stock = current_stock + ?,
               buy_price_millieme = ?,
+              average_cost_millieme = ?,
               updated_at = datetime('now')
             WHERE id = ?
             "#,
         )
         .bind(item.qty)
         .bind(item.unit_cost_millieme)
+        .bind(new_average_cost)
         .bind(active_item.id)
         .execute(&mut *tx)
         .await?;
