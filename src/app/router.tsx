@@ -73,14 +73,46 @@ export const router = createBrowserRouter([
           </FeatureRoute>
         ),
       },
-      { path: "accounting", element: <LazyRoute loader={() => import("@/modules/accounting")} /> },
-      { path: "branches", element: <LazyRoute loader={() => import("@/modules/branches")} /> },
-      { path: "assets", element: <LazyRoute loader={() => import("@/modules/assets")} /> },
-      { path: "hr", element: <LazyRoute loader={() => import("@/modules/hr")} /> },
-      { path: "payroll", element: <LazyRoute loader={() => import("@/modules/payroll")} /> },
-      { path: "tax", element: <LazyRoute loader={() => import("@/modules/tax")} /> },
-      { path: "audit", element: <LazyRoute loader={() => import("@/modules/audit")} /> },
-      { path: "notifications", element: <LazyRoute loader={() => import("@/modules/notifications")} /> },
+      { path: "accounting", element: (
+        <FeatureRoute feature="accounting">
+          <LazyRoute loader={() => import("@/modules/accounting")} />
+        </FeatureRoute>
+      ) },
+      { path: "branches", element: (
+        <FeatureRoute feature="branches">
+          <LazyRoute loader={() => import("@/modules/branches")} />
+        </FeatureRoute>
+      ) },
+      { path: "assets", element: (
+        <FeatureRoute feature="assets">
+          <LazyRoute loader={() => import("@/modules/assets")} />
+        </FeatureRoute>
+      ) },
+      { path: "hr", element: (
+        <FeatureRoute feature="hr">
+          <LazyRoute loader={() => import("@/modules/hr")} />
+        </FeatureRoute>
+      ) },
+      { path: "payroll", element: (
+        <FeatureRoute feature="payroll">
+          <LazyRoute loader={() => import("@/modules/payroll")} />
+        </FeatureRoute>
+      ) },
+      { path: "tax", element: (
+        <FeatureRoute feature="tax">
+          <LazyRoute loader={() => import("@/modules/tax")} />
+        </FeatureRoute>
+      ) },
+      { path: "audit", element: (
+        <FeatureRoute feature="audit">
+          <LazyRoute loader={() => import("@/modules/audit")} />
+        </FeatureRoute>
+      ) },
+      { path: "notifications", element: (
+        <FeatureRoute feature="notifications">
+          <LazyRoute loader={() => import("@/modules/notifications")} />
+        </FeatureRoute>
+      ) },
     ],
   },
 ]);
