@@ -355,3 +355,120 @@ pub async fn post_purchase_invoice(
     .await?;
     Ok(())
 }
+
+
+pub async fn post_sales_return(
+    tx: &mut Transaction<'_, Sqlite>,
+    return_id: i64,
+    created_by: Option<i64>,
+) -> Result<(), AppError> {
+    let details: (String, i64, String, Option<i64>) = sqlx::query_as(
+        "SELECT DATE(r.created_at),r.total_millieme,r.refund_method,i.customer_id
+         FROM returns r
+         JOIN invoices i ON i.id=r.original_invoice_id
+         WHERE r.id=?",
+    )
+    .bind(return_id)
+    .fetch_one(&mut **tx)
+    .await?;
+
+    let (base_return,): (i64,) = sqlx::query_as(
+        "SELECT COALESCE(SUM(CASE WHEN i.total_millieme>0
+                    THEN CAST(ri.total_millieme*i.subtotal_millieme/i.total_millieme AS INTEGER)
+                    ELSE ri.total_millieme END),0)
+         FROM return_items ri
+         JOIN returns r ON r.id=ri.return_id
+         JOIN invoices i ON i.id=r.original_invoice_id
+         WHERE ri.return_id=?",
+    )
+    .bind(return_id)
+    .fetch_one(&mut **tx)
+    .await?;
+    let tax_return = (details.1 - base_return).max(0);
+
+    let mut lines = Vec::new();
+    if base_return > 0 {
+        lines.push(PostingLine {
+            account_code: "4200",
+            account_name: "مردودات وخصومات المبيعات",
+            account_type: "expense",
+            debit_millieme: base_return,
+            credit_millieme: 0,
+        });
+    }
+    if tax_return > 0 {
+        lines.push(PostingLine {
+            account_code: "2200",
+            account_name: "ضريبة القيمة المضافة المستحقة",
+            account_type: "liability",
+            debit_millieme: tax_return,
+            credit_millieme: 0,
+        });
+    }
+    if details.1 > 0 {
+        if details.2 == "cash" {
+            lines.push(PostingLine {
+                account_code: "1110",
+                account_name: "الخزينة الرئيسية",
+                account_type: "asset",
+                debit_millieme: 0,
+                credit_millieme: details.1,
+            });
+        } else {
+            lines.push(PostingLine {
+                account_code: "1400",
+                account_name: "العملاء",
+                account_type: "asset",
+                debit_millieme: 0,
+                credit_millieme: details.1,
+            });
+        }
+    }
+
+    post_balanced_entry(
+        tx,
+        &details.0,
+        "إثبات مردودات مبيعات",
+        "sales_return",
+        return_id,
+        created_by,
+        &lines,
+    )
+    .await?;
+
+    let cogs: i64 = sqlx::query_scalar(
+        "SELECT COALESCE(SUM(qty*unit_cost_millieme),0) FROM return_items WHERE return_id=?",
+    )
+    .bind(return_id)
+    .fetch_one(&mut **tx)
+    .await?;
+    if cogs > 0 {
+        let cogs_lines = [
+            PostingLine {
+                account_code: "1300",
+                account_name: "المخزون",
+                account_type: "asset",
+                debit_millieme: cogs,
+                credit_millieme: 0,
+            },
+            PostingLine {
+                account_code: "5000",
+                account_name: "تكلفة البضاعة المباعة",
+                account_type: "expense",
+                debit_millieme: 0,
+                credit_millieme: cogs,
+            },
+        ];
+        post_balanced_entry(
+            tx,
+            &details.0,
+            "عكس تكلفة البضاعة المرتجعة",
+            "sales_return_cogs",
+            return_id,
+            created_by,
+            &cogs_lines,
+        )
+        .await?;
+    }
+    Ok(())
+}
