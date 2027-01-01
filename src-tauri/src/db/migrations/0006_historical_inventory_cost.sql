@@ -53,3 +53,8 @@ UPDATE chart_of_accounts SET parent_id=(SELECT id FROM chart_of_accounts WHERE c
 
 -- Sales returns and discounts are contra-revenue, not operating expense.
 UPDATE chart_of_accounts SET account_type='revenue' WHERE code='4200';
+
+INSERT OR IGNORE INTO chart_of_accounts(code,name_ar,account_type,is_control)
+VALUES('2400','التزامات مشتريات غير مسندة','liability',0);
+UPDATE chart_of_accounts SET parent_id=(SELECT id FROM chart_of_accounts WHERE code='2000')
+WHERE code='2400';
