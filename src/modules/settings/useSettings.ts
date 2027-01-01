@@ -16,6 +16,7 @@ export type SettingsValues = {
   shopAddress: string;
   shopPhone: string;
   shopLogoPath: string;
+  shopIconName: string;
   currencySymbol: string;
   taxPercent: number;
   receiptSize: ReceiptSize;
@@ -38,6 +39,7 @@ export const defaultSettings: SettingsValues = {
   shopAddress: "العنوان",
   shopPhone: "",
   shopLogoPath: "",
+  shopIconName: "store",
   currencySymbol: "ج.م",
   taxPercent: 0,
   receiptSize: "full",
@@ -63,6 +65,7 @@ export function normalizeSettings(
     shopAddress: readText(raw?.shop_address, defaultSettings.shopAddress),
     shopPhone: readText(raw?.shop_phone, defaultSettings.shopPhone),
     shopLogoPath: readText(raw?.shop_logo_path, defaultSettings.shopLogoPath),
+    shopIconName: readText(raw?.shop_icon_name, defaultSettings.shopIconName),
     currencySymbol: readText(
       raw?.currency_symbol,
       defaultSettings.currencySymbol,
@@ -117,6 +120,7 @@ export function serializeSettings(settings: SettingsValues): RawSettings {
     shop_address: settings.shopAddress.trim(),
     shop_phone: settings.shopPhone.trim(),
     shop_logo_path: settings.shopLogoPath.trim(),
+    shop_icon_name: settings.shopIconName.trim(),
     currency_symbol: settings.currencySymbol.trim(),
     tax_percent: String(settings.taxPercent),
     receipt_size: settings.receiptSize,
