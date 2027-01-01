@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { CheckCircle2, Copy, Database, HardDrive, ShieldAlert } from "lucide-react";
+import { CheckCircle2, Copy, Database, HardDrive, RefreshCw, ShieldAlert } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -48,9 +48,26 @@ export function LocalRuntimeStatus() {
       ) : query.error || !info ? (
         <div className="flex items-start gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm">
           <ShieldAlert className="mt-0.5 size-5 shrink-0 text-destructive" />
-          <div>
-            <p className="font-semibold">تعذر التحقق من قاعدة SQLite المحلية</p>
-            <p className="mt-1 text-muted-foreground">لا تعتبر البيانات مفقودة. أوقفنا إظهار حالة نجاح غير مؤكدة؛ راجع تشغيل تطبيق Windows المثبت.</p>
+          <div className="min-w-0 space-y-2">
+            <p className="font-semibold">تعذر قراءة تشخيص SQLite المحلية</p>
+            <p className="text-muted-foreground">
+              فشل تقرير الفحص المحلي، وهذا لا يثبت فقدان البيانات أو تلفها. فحص SQLite لا يحتاج إلى الإنترنت؛ راجع رمز الخطأ ثم أعد المحاولة.
+            </p>
+            {query.error && typeof query.error === "object" && "code" in query.error ? (
+              <p className="text-xs text-muted-foreground" dir="ltr">
+                Error code: {String((query.error as { code?: unknown }).code ?? "UNKNOWN")}
+              </p>
+            ) : null}
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={query.isFetching}
+              onClick={() => void query.refetch()}
+            >
+              <RefreshCw className={query.isFetching ? "size-3 animate-spin" : "size-3"} />
+              إعادة الفحص
+            </Button>
           </div>
         </div>
       ) : (
