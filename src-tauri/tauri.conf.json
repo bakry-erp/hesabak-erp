@@ -1,0 +1,46 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "حسابك ERP",
+  "version": "0.1.0",
+  "identifier": "com.hesabak.erp",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://127.0.0.1:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "حسابك ERP",
+        "width": 800,
+        "height": 600
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "deb",
+      "rpm",
+      "msi",
+      "dmg"
+    ],
+    "category": "Business",
+    "shortDescription": "Offline Arabic accounting and ERP",
+    "longDescription": "Offline-first Arabic accounting, inventory, sales and business management for Windows.",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "resources": [
+      "resources/fonts/Amiri-Regular.ttf"
+    ]
+  }
+}
