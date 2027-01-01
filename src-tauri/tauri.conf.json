@@ -27,6 +27,7 @@
       "deb",
       "rpm",
       "msi",
+      "nsis",
       "dmg"
     ],
     "category": "Business",
@@ -45,6 +46,9 @@
     "windows": {
       "wix": {
         "language": "ar-SA"
+      },
+      "nsis": {
+        "installMode": "currentUser"
       }
     }
   }

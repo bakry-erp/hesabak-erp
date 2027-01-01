@@ -9,6 +9,7 @@ use crate::{
     models::supplier::{CreateSupplierPayload, Supplier, UpdateSupplierPayload},
 };
 use crate::commands::{auth::SessionStore, guard};
+use crate::services::ledger::post_supplier_balance_change;
 
 #[derive(Debug, serde::Deserialize)]
 struct SupplierCsvRow {
@@ -65,8 +66,11 @@ async fn list_suppliers_impl(
 async fn create_supplier_impl(
     pool: &DbPool,
     payload: CreateSupplierPayload,
+    created_by: Option<i64>,
 ) -> Result<Supplier, AppError> {
     let name = validate_name(&payload.name)?;
+    let opening_balance = payload.balance_millieme.unwrap_or(0);
+    let mut tx = pool.begin().await?;
 
     let result = sqlx::query(
         r#"
@@ -84,23 +88,58 @@ async fn create_supplier_impl(
     .bind(name)
     .bind(normalize_optional_string(payload.phone))
     .bind(normalize_optional_string(payload.address))
-    .bind(payload.balance_millieme.unwrap_or(0))
+    .bind(opening_balance)
     .bind(normalize_optional_string(payload.tax_number))
     .bind(normalize_optional_string(payload.notes))
-    .execute(pool)
+    .execute(&mut *tx)
     .await?;
 
-    get_supplier_by_id(pool, result.last_insert_rowid()).await
+    let supplier_id = result.last_insert_rowid();
+    if opening_balance != 0 {
+        let adjustment = sqlx::query(
+            "INSERT INTO opening_balance_adjustments(entity_type,entity_id,old_balance_millieme,new_balance_millieme,created_by)
+             VALUES('supplier',?,0,?,?)",
+        )
+        .bind(supplier_id)
+        .bind(opening_balance)
+        .bind(created_by)
+        .execute(&mut *tx)
+        .await?;
+
+        post_supplier_balance_change(
+            &mut tx,
+            "supplier_opening_balance",
+            adjustment.last_insert_rowid(),
+            0,
+            opening_balance,
+            created_by,
+        )
+        .await?;
+    }
+    tx.commit().await?;
+
+    get_supplier_by_id(pool, supplier_id).await
 }
 
 async fn update_supplier_impl(
     pool: &DbPool,
     id: i64,
     payload: UpdateSupplierPayload,
+    created_by: Option<i64>,
 ) -> Result<Supplier, AppError> {
     if let Some(name) = payload.name.as_ref() {
         validate_name(name)?;
     }
+
+    let requested_balance = payload.balance_millieme;
+    let mut tx = pool.begin().await?;
+    let old_balance: Option<i64> = sqlx::query_scalar(
+        "SELECT balance_millieme FROM suppliers WHERE id=? AND is_active=1",
+    )
+    .bind(id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let old_balance = old_balance.ok_or_else(|| AppError::not_found("المورد"))?;
 
     let mut query = QueryBuilder::<Sqlite>::new("UPDATE suppliers SET ");
     let mut has_updates = false;
@@ -154,6 +193,7 @@ async fn update_supplier_impl(
     }
 
     if !has_updates {
+        tx.rollback().await?;
         return get_supplier_by_id(pool, id).await;
     }
 
@@ -161,11 +201,37 @@ async fn update_supplier_impl(
     query.push_bind(id);
     query.push(" AND is_active = 1");
 
-    let result = query.build().execute(pool).await?;
+    let result = query.build().execute(&mut *tx).await?;
     if result.rows_affected() == 0 {
         return Err(AppError::not_found("المورد"));
     }
 
+    if let Some(new_balance) = requested_balance {
+        if new_balance != old_balance {
+            let adjustment = sqlx::query(
+                "INSERT INTO opening_balance_adjustments(entity_type,entity_id,old_balance_millieme,new_balance_millieme,created_by)
+                 VALUES('supplier',?,?,?,?)",
+            )
+            .bind(id)
+            .bind(old_balance)
+            .bind(new_balance)
+            .bind(created_by)
+            .execute(&mut *tx)
+            .await?;
+
+            post_supplier_balance_change(
+                &mut tx,
+                "supplier_balance_adjustment",
+                adjustment.last_insert_rowid(),
+                old_balance,
+                new_balance,
+                created_by,
+            )
+            .await?;
+        }
+    }
+
+    tx.commit().await?;
     get_supplier_by_id(pool, id).await
 }
 
@@ -181,6 +247,7 @@ async fn delete_supplier_impl(pool: &DbPool, id: i64) -> Result<bool, AppError> 
 async fn import_suppliers_csv_impl(
     pool: &DbPool,
     file_path: String,
+    created_by: Option<i64>,
 ) -> Result<CsvImportReport, AppError> {
     let mut reader = csv::ReaderBuilder::new()
         .trim(csv::Trim::All)
@@ -204,7 +271,7 @@ async fn import_suppliers_csv_impl(
                     notes: row.notes,
                 };
 
-                match create_supplier_impl(pool, payload).await {
+                match create_supplier_impl(pool, payload, created_by).await {
                     Ok(_) => report.imported += 1,
                     Err(error) => {
                         report.skipped += 1;
@@ -276,9 +343,9 @@ pub async fn create_supplier(
     token: Option<String>,
     payload: CreateSupplierPayload,
 ) -> Result<Supplier, AppError> {
-    guard::require_role(&sessions, &pool, token, guard::ANY_ROLE).await?;
+    let user = guard::require_role(&sessions, &pool, token, guard::ANY_ROLE).await?;
 
-    create_supplier_impl(&pool, payload).await
+    create_supplier_impl(&pool, payload, Some(user.id)).await
 }
 
 #[tauri::command]
@@ -289,9 +356,9 @@ pub async fn update_supplier(
     id: i64,
     payload: UpdateSupplierPayload,
 ) -> Result<Supplier, AppError> {
-    guard::require_role(&sessions, &pool, token, guard::ANY_ROLE).await?;
+    let user = guard::require_role(&sessions, &pool, token, guard::ANY_ROLE).await?;
 
-    update_supplier_impl(&pool, id, payload).await
+    update_supplier_impl(&pool, id, payload, Some(user.id)).await
 }
 
 #[tauri::command]
@@ -313,9 +380,9 @@ pub async fn import_suppliers_csv(
     token: Option<String>,
     file_path: String,
 ) -> Result<CsvImportReport, AppError> {
-    guard::require_role(&sessions, &pool, token, guard::ADMIN_ONLY).await?;
+    let user = guard::require_role(&sessions, &pool, token, guard::ADMIN_ONLY).await?;
 
-    import_suppliers_csv_impl(&pool, file_path).await
+    import_suppliers_csv_impl(&pool, file_path, Some(user.id)).await
 }
 
 #[cfg(test)]
@@ -378,6 +445,7 @@ mod tests {
                 tax_number: Some("12345".to_owned()),
                 notes: Some("ملاحظات".to_owned()),
             },
+            None,
         )
         .await?;
         assert_eq!(created.name, "مورد اختبار");
@@ -399,12 +467,33 @@ mod tests {
                 tax_number: Some(String::new()),
                 notes: Some(String::new()),
             },
+            None,
         )
         .await?;
         assert_eq!(updated.name, "مورد محدث");
         assert_eq!(updated.balance_millieme, 45000);
         assert!(updated.tax_number.is_none());
         assert!(updated.notes.is_none());
+
+        let payables_balance: i64 = sqlx::query_scalar(
+            "SELECT COALESCE(SUM(jl.credit_millieme-jl.debit_millieme),0)
+             FROM journal_lines jl
+             JOIN chart_of_accounts a ON a.id=jl.account_id
+             JOIN journal_entries je ON je.id=jl.journal_entry_id
+             WHERE a.code='2100' AND je.status='posted'",
+        )
+        .fetch_one(&pool)
+        .await?;
+        assert_eq!(payables_balance, 45000);
+
+        let opening_source_count: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM opening_balance_adjustments
+             WHERE entity_type='supplier' AND entity_id=?",
+        )
+        .bind(created.id)
+        .fetch_one(&pool)
+        .await?;
+        assert_eq!(opening_source_count, 2);
 
         let deleted = delete_supplier_impl(&pool, created.id).await?;
         assert!(deleted);

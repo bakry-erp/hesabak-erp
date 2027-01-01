@@ -40,7 +40,7 @@ use commands::{
         open_whatsapp_with_invoice,
     },
     reports::{
-        report_customer_balances, report_customer_profits, report_daily_sales, report_item_profits,
+        report_customer_balances, report_customer_profits, report_daily_sales, report_financial_overview, report_item_profits,
         report_low_stock, report_payment_methods, report_profit_analysis, report_sales_by_period,
         report_stock_valuation, report_supplier_balances, report_top_items,
     },
@@ -230,6 +230,7 @@ pub fn run() {
             report_top_items,
             report_low_stock,
             report_profit_analysis,
+            report_financial_overview,
             report_payment_methods,
             report_customer_balances,
             report_supplier_balances,

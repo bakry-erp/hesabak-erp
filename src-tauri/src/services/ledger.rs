@@ -770,3 +770,219 @@ pub async fn post_expense(
     .await?;
     Ok(())
 }
+
+
+/// Posts a change to the signed customer balance without treating it as sales
+/// revenue. Positive balances are receivables; negative balances are customer
+/// credits owed by the shop.
+pub async fn post_customer_balance_change(
+    tx: &mut Transaction<'_, Sqlite>,
+    source_type: &str,
+    source_id: i64,
+    old_balance_millieme: i64,
+    new_balance_millieme: i64,
+    created_by: Option<i64>,
+) -> Result<(), AppError> {
+    if old_balance_millieme == new_balance_millieme {
+        return Ok(());
+    }
+
+    let old_credit = old_balance_millieme
+        .checked_neg()
+        .ok_or_else(|| AppError::validation("رصيد العميل أكبر من الحد المسموح"))?
+        .max(0);
+    let new_credit = new_balance_millieme
+        .checked_neg()
+        .ok_or_else(|| AppError::validation("رصيد العميل أكبر من الحد المسموح"))?
+        .max(0);
+    let receivable_delta = new_balance_millieme.max(0)
+        .checked_sub(old_balance_millieme.max(0))
+        .ok_or_else(|| AppError::validation("تغيير رصيد العميل خارج النطاق المسموح"))?;
+    let credit_delta = new_credit
+        .checked_sub(old_credit)
+        .ok_or_else(|| AppError::validation("تغيير رصيد العميل خارج النطاق المسموح"))?;
+    let net_debit_delta = receivable_delta
+        .checked_sub(credit_delta)
+        .ok_or_else(|| AppError::validation("تغيير رصيد العميل خارج النطاق المسموح"))?;
+
+    let mut lines = Vec::new();
+    if receivable_delta > 0 {
+        lines.push(PostingLine {
+            account_code: "1400",
+            account_name: "العملاء",
+            account_type: "asset",
+            debit_millieme: receivable_delta,
+            credit_millieme: 0,
+        });
+    } else if receivable_delta < 0 {
+        lines.push(PostingLine {
+            account_code: "1400",
+            account_name: "العملاء",
+            account_type: "asset",
+            debit_millieme: 0,
+            credit_millieme: receivable_delta.checked_neg().ok_or_else(|| {
+                AppError::validation("تغيير رصيد العميل خارج النطاق المسموح")
+            })?,
+        });
+    }
+
+    if credit_delta > 0 {
+        lines.push(PostingLine {
+            account_code: "2300",
+            account_name: "أرصدة دائنة للعملاء",
+            account_type: "liability",
+            debit_millieme: 0,
+            credit_millieme: credit_delta,
+        });
+    } else if credit_delta < 0 {
+        lines.push(PostingLine {
+            account_code: "2300",
+            account_name: "أرصدة دائنة للعملاء",
+            account_type: "liability",
+            debit_millieme: credit_delta.checked_neg().ok_or_else(|| {
+                AppError::validation("تغيير رصيد العميل خارج النطاق المسموح")
+            })?,
+            credit_millieme: 0,
+        });
+    }
+
+    if net_debit_delta > 0 {
+        lines.push(PostingLine {
+            account_code: "3200",
+            account_name: "أرصدة افتتاحية وتسويات أرصدة سابقة",
+            account_type: "equity",
+            debit_millieme: 0,
+            credit_millieme: net_debit_delta,
+        });
+    } else if net_debit_delta < 0 {
+        lines.push(PostingLine {
+            account_code: "3200",
+            account_name: "أرصدة افتتاحية وتسويات أرصدة سابقة",
+            account_type: "equity",
+            debit_millieme: net_debit_delta.checked_neg().ok_or_else(|| {
+                AppError::validation("تغيير رصيد العميل خارج النطاق المسموح")
+            })?,
+            credit_millieme: 0,
+        });
+    }
+
+    let entry_date = chrono::Local::now().format("%Y-%m-%d").to_string();
+    post_balanced_entry(
+        tx,
+        &entry_date,
+        "إثبات/تسوية رصيد افتتاحي لعميل",
+        source_type,
+        source_id,
+        created_by,
+        &lines,
+    )
+    .await?;
+    Ok(())
+}
+
+/// Posts a change to the signed supplier balance. Positive balances are
+/// payables; negative balances are advances paid to the supplier.
+pub async fn post_supplier_balance_change(
+    tx: &mut Transaction<'_, Sqlite>,
+    source_type: &str,
+    source_id: i64,
+    old_balance_millieme: i64,
+    new_balance_millieme: i64,
+    created_by: Option<i64>,
+) -> Result<(), AppError> {
+    if old_balance_millieme == new_balance_millieme {
+        return Ok(());
+    }
+
+    let old_advance = old_balance_millieme
+        .checked_neg()
+        .ok_or_else(|| AppError::validation("رصيد المورد أكبر من الحد المسموح"))?
+        .max(0);
+    let new_advance = new_balance_millieme
+        .checked_neg()
+        .ok_or_else(|| AppError::validation("رصيد المورد أكبر من الحد المسموح"))?
+        .max(0);
+    let payable_delta = new_balance_millieme.max(0)
+        .checked_sub(old_balance_millieme.max(0))
+        .ok_or_else(|| AppError::validation("تغيير رصيد المورد خارج النطاق المسموح"))?;
+    let advance_delta = new_advance
+        .checked_sub(old_advance)
+        .ok_or_else(|| AppError::validation("تغيير رصيد المورد خارج النطاق المسموح"))?;
+    let net_debit_delta = advance_delta
+        .checked_sub(payable_delta)
+        .ok_or_else(|| AppError::validation("تغيير رصيد المورد خارج النطاق المسموح"))?;
+
+    let mut lines = Vec::new();
+    if payable_delta > 0 {
+        lines.push(PostingLine {
+            account_code: "2100",
+            account_name: "الموردون",
+            account_type: "liability",
+            debit_millieme: 0,
+            credit_millieme: payable_delta,
+        });
+    } else if payable_delta < 0 {
+        lines.push(PostingLine {
+            account_code: "2100",
+            account_name: "الموردون",
+            account_type: "liability",
+            debit_millieme: payable_delta.checked_neg().ok_or_else(|| {
+                AppError::validation("تغيير رصيد المورد خارج النطاق المسموح")
+            })?,
+            credit_millieme: 0,
+        });
+    }
+
+    if advance_delta > 0 {
+        lines.push(PostingLine {
+            account_code: "1500",
+            account_name: "دفعات مقدمة للموردين",
+            account_type: "asset",
+            debit_millieme: advance_delta,
+            credit_millieme: 0,
+        });
+    } else if advance_delta < 0 {
+        lines.push(PostingLine {
+            account_code: "1500",
+            account_name: "دفعات مقدمة للموردين",
+            account_type: "asset",
+            debit_millieme: 0,
+            credit_millieme: advance_delta.checked_neg().ok_or_else(|| {
+                AppError::validation("تغيير رصيد المورد خارج النطاق المسموح")
+            })?,
+        });
+    }
+
+    if net_debit_delta > 0 {
+        lines.push(PostingLine {
+            account_code: "3200",
+            account_name: "أرصدة افتتاحية وتسويات أرصدة سابقة",
+            account_type: "equity",
+            debit_millieme: 0,
+            credit_millieme: net_debit_delta,
+        });
+    } else if net_debit_delta < 0 {
+        lines.push(PostingLine {
+            account_code: "3200",
+            account_name: "أرصدة افتتاحية وتسويات أرصدة سابقة",
+            account_type: "equity",
+            debit_millieme: net_debit_delta.checked_neg().ok_or_else(|| {
+                AppError::validation("تغيير رصيد المورد خارج النطاق المسموح")
+            })?,
+            credit_millieme: 0,
+        });
+    }
+
+    let entry_date = chrono::Local::now().format("%Y-%m-%d").to_string();
+    post_balanced_entry(
+        tx,
+        &entry_date,
+        "إثبات/تسوية رصيد افتتاحي لمورد",
+        source_type,
+        source_id,
+        created_by,
+        &lines,
+    )
+    .await?;
+    Ok(())
+}

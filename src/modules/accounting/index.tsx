@@ -241,6 +241,30 @@ export default function AccountingPage() {
         </p>
       </header>
 
+      <SectionCard title="إدخال أرصدة المحل الحالية (قيد افتتاحي)">
+        <div className="space-y-3 text-sm leading-7 text-muted-foreground">
+          <p>
+            عند بدء استخدام حسابك ERP، أدخل الأرصدة الموجودة بالفعل في دفاتر المحل بتاريخ بداية التشغيل من خلال قيد يومية واحد متوازن، ثم رحّله بعد المراجعة.
+          </p>
+          <div className="grid gap-3 md:grid-cols-2">
+            <div className="rounded-lg border border-border bg-muted/40 p-3">
+              <strong className="text-foreground">أرصدة مدينة (مدين)</strong>
+              <p>الخزينة والبنوك والمخزون بالتكلفة والأصول الأخرى. أدخل كل عميل برصيده في صفحة العملاء.</p>
+            </div>
+            <div className="rounded-lg border border-border bg-muted/40 p-3">
+              <strong className="text-foreground">أرصدة دائنة (دائن)</strong>
+              <p>القروض والضرائب والخصوم الأخرى ورأس المال. أدخل كل مورد برصيده في صفحة الموردين.</p>
+            </div>
+          </div>
+          <p>
+            سجّل أرصدة العملاء والموردين في بطاقاتهم أولاً؛ التطبيق يرحّلها تلقائيًا إلى دفتر الأستاذ. لا تُكرر إجماليات العملاء أو الموردين داخل هذا القيد العام. أدخل كميات الملابس الفعلية أيضًا في المخزون، مع المقاس واللون والباركود وسعر التكلفة؛ قيمة المخزون التي تظهر في لوحة التحكم تُحسب من الكميات الحالية ومتوسط التكلفة. اجعل إجمالي المدين مساويًا لإجمالي الدائن، ولا تسجل رصيد الخزينة أو رأس المال كإيراد مبيعات.
+          </p>
+          <p className="text-xs">
+            ملاحظة: القيد الافتتاحي يثبت أرصدة البداية فقط، ولا يُنشئ فواتير بيع أو شراء تاريخية ولا يغيّر تاريخ الأرباح والخسائر.
+          </p>
+        </div>
+      </SectionCard>
+
       <section className="grid gap-3 sm:grid-cols-3">
         <div className="rounded-xl border border-border bg-card p-4">
           <p className="text-sm text-muted-foreground">عدد الحسابات النشطة</p>

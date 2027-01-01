@@ -34,6 +34,19 @@ jobs:
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
 
+      - name: Install NSIS
+        shell: pwsh
+        run: |
+          $makensis = Join-Path ${env:ProgramFiles(x86)} "NSIS\makensis.exe"
+          if (-not (Test-Path $makensis)) {
+            choco install nsis --yes --no-progress
+          }
+          $nsisDirectory = Split-Path $makensis -Parent
+          if (-not (Test-Path $makensis)) {
+            throw "NSIS makensis.exe was not installed."
+          }
+          Add-Content $env:GITHUB_PATH $nsisDirectory
+
       - name: Install frontend dependencies
         run: npm ci
 
@@ -47,7 +60,7 @@ jobs:
         run: npm run tauri -- icon src-tauri/icons/icon.png --output src-tauri/icons
 
       - name: Build Windows desktop installer
-        run: npm run tauri -- build --bundles msi --verbose
+        run: npm run tauri -- build --bundles msi,nsis --verbose
 
       - name: Verify Windows outputs
         shell: pwsh
@@ -55,6 +68,10 @@ jobs:
           $msi = Get-ChildItem "src-tauri/target/release/bundle/msi" -Filter "*.msi" -ErrorAction SilentlyContinue
           if (-not $msi -or $msi.Count -eq 0) {
             throw "Windows MSI installer was not produced."
+          }
+          $setup = Get-ChildItem "src-tauri/target/release/bundle/nsis" -Filter "*-setup.exe" -ErrorAction SilentlyContinue
+          if (-not $setup -or $setup.Count -eq 0) {
+            throw "Windows NSIS setup executable was not produced."
           }
           if (-not (Test-Path "src-tauri/target/release/hesabak_erp.exe")) {
             throw "Hesabak ERP desktop executable was not produced."
@@ -66,6 +83,7 @@ jobs:
           name: hesabak-windows-x64
           path: |
             src-tauri/target/release/bundle/msi/*.msi
+            src-tauri/target/release/bundle/nsis/*-setup.exe
             src-tauri/target/release/hesabak_erp.exe
           if-no-files-found: error
           retention-days: 14

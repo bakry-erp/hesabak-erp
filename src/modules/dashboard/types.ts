@@ -77,3 +77,22 @@ export type SalesTrendPoint = DayPoint & {
   total_millieme: number;
   total_egp: number;
 };
+
+
+export type FinancialOverviewReport = {
+  gross_sales_revenue_millieme: number;
+  sales_returns_discounts_millieme: number;
+  net_sales_millieme: number;
+  cost_of_goods_sold_millieme: number;
+  gross_profit_millieme: number;
+  other_income_millieme: number;
+  other_expenses_millieme: number;
+  net_profit_millieme: number;
+  profit_margin_percent: number;
+  receivables_millieme: number;
+  payables_millieme: number;
+  cash_and_bank_millieme: number;
+  inventory_cost_value_millieme: number;
+  inventory_retail_value_millieme: number;
+  has_posted_entries: number;
+};
