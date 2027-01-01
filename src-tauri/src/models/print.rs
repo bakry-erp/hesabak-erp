@@ -4,6 +4,7 @@ pub struct ShopInfo {
     pub shop_name: String,
     pub shop_address: String,
     pub shop_phone: String,
+    pub shop_icon_name: String,
 }
 
 #[derive(Debug, serde::Serialize)]
