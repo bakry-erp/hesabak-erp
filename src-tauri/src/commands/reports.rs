@@ -679,6 +679,7 @@ mod financial_overview_tests {
             "CREATE TABLE chart_of_accounts (id INTEGER PRIMARY KEY, code TEXT NOT NULL, account_type TEXT NOT NULL, parent_id INTEGER)",
             "CREATE TABLE journal_entries (id INTEGER PRIMARY KEY, entry_date TEXT NOT NULL, status TEXT NOT NULL)",
             "CREATE TABLE journal_lines (id INTEGER PRIMARY KEY, journal_entry_id INTEGER NOT NULL, account_id INTEGER NOT NULL, debit_millieme INTEGER NOT NULL DEFAULT 0, credit_millieme INTEGER NOT NULL DEFAULT 0)",
+            "CREATE TABLE items (id INTEGER PRIMARY KEY, is_active INTEGER NOT NULL, current_stock INTEGER NOT NULL, average_cost_millieme INTEGER NOT NULL, sell_price_millieme INTEGER NOT NULL)",
         ] {
             sqlx::query(statement)
                 .execute(&pool)
@@ -704,6 +705,15 @@ mod financial_overview_tests {
         .execute(&pool)
         .await
         .expect("test accounts should be seeded");
+
+        sqlx::query(
+            "INSERT INTO items(id,is_active,current_stock,average_cost_millieme,sell_price_millieme) VALUES
+             (1,1,5,2000,5000),
+             (2,1,0,3000,6000)"
+        )
+        .execute(&pool)
+        .await
+        .expect("test stock should be seeded");
 
         sqlx::query(
             "INSERT INTO journal_entries(id,entry_date,status) VALUES
@@ -760,6 +770,8 @@ mod financial_overview_tests {
         assert_eq!(report.receivables_millieme, 30_000);
         assert_eq!(report.payables_millieme, 8_000);
         assert_eq!(report.cash_and_bank_millieme, 50_000);
+        assert_eq!(report.inventory_cost_value_millieme, 10_000);
+        assert_eq!(report.inventory_retail_value_millieme, 25_000);
         assert_eq!(report.has_posted_entries, 1);
     }
 
