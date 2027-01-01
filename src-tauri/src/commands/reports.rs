@@ -591,11 +591,11 @@ async fn report_stock_valuation_impl(
           i.name_ar,
           i.barcode,
           i.current_stock,
-          i.buy_price_millieme,
+          i.average_cost_millieme AS buy_price_millieme,
           i.sell_price_millieme,
-          i.current_stock * i.buy_price_millieme AS cost_value_millieme,
+          i.current_stock * i.average_cost_millieme AS cost_value_millieme,
           i.current_stock * i.sell_price_millieme AS retail_value_millieme,
-          i.current_stock * (i.sell_price_millieme - i.buy_price_millieme) AS potential_profit_millieme
+          i.current_stock * (i.sell_price_millieme - i.average_cost_millieme) AS potential_profit_millieme
         FROM items i
         WHERE i.is_active = 1
           AND i.current_stock > 0
