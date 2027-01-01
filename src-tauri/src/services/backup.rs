@@ -400,7 +400,7 @@ mod tests {
 
         for index in 0..8 {
             let file_name = format!("pos_20260101_00000{index}.db");
-            let backup_path = service.backup_dir.join(file_name);
+            let backup_path = service.backup_directory().join(file_name);
             write_file(&backup_path, &format!("backup-{index}"));
         }
 
