@@ -272,8 +272,8 @@ async fn report_top_items_impl(
           i.name_ar,
           COALESCE(SUM(ii.qty), 0) AS total_qty_sold,
           COALESCE(SUM(ii.total_millieme), 0) AS total_revenue_millieme,
-          COALESCE(SUM(ii.qty * i.buy_price_millieme), 0) AS total_cost_millieme,
-          COALESCE(SUM(ii.total_millieme), 0) - COALESCE(SUM(ii.qty * i.buy_price_millieme), 0) AS gross_profit_millieme
+          COALESCE(SUM(ii.qty * ii.unit_cost_millieme), 0) AS total_cost_millieme,
+          COALESCE(SUM(ii.total_millieme), 0) - COALESCE(SUM(ii.qty * ii.unit_cost_millieme), 0) AS gross_profit_millieme
         FROM invoice_items ii
         JOIN items i ON i.id = ii.item_id
         JOIN invoices inv ON inv.id = ii.invoice_id
@@ -346,7 +346,7 @@ async fn report_profit_analysis_impl(
 
     let cost_of_goods_millieme = sqlx::query_scalar::<_, i64>(
         r#"
-        SELECT COALESCE(SUM(ii.qty * i.buy_price_millieme), 0)
+        SELECT COALESCE(SUM(ii.qty * ii.unit_cost_millieme), 0)
         FROM invoice_items ii
         JOIN items i ON i.id = ii.item_id
         JOIN invoices inv ON inv.id = ii.invoice_id
@@ -507,8 +507,8 @@ async fn report_customer_profits_impl(
           c.phone,
           COUNT(DISTINCT inv.id) AS invoice_count,
           COALESCE(SUM(ii.total_millieme), 0) AS total_revenue_millieme,
-          COALESCE(SUM(ii.qty * i.buy_price_millieme), 0) AS total_cost_millieme,
-          COALESCE(SUM(ii.total_millieme), 0) - COALESCE(SUM(ii.qty * i.buy_price_millieme), 0) AS gross_profit_millieme
+          COALESCE(SUM(ii.qty * ii.unit_cost_millieme), 0) AS total_cost_millieme,
+          COALESCE(SUM(ii.total_millieme), 0) - COALESCE(SUM(ii.qty * ii.unit_cost_millieme), 0) AS gross_profit_millieme
         FROM customers c
         JOIN invoices inv ON inv.customer_id = c.id AND inv.status != 'cancelled'
         JOIN invoice_items ii ON ii.invoice_id = inv.id
@@ -551,8 +551,8 @@ async fn report_item_profits_impl(
           i.name_ar,
           COALESCE(SUM(ii.qty), 0) AS total_qty_sold,
           COALESCE(SUM(ii.total_millieme), 0) AS total_revenue_millieme,
-          COALESCE(SUM(ii.qty * i.buy_price_millieme), 0) AS total_cost_millieme,
-          COALESCE(SUM(ii.total_millieme), 0) - COALESCE(SUM(ii.qty * i.buy_price_millieme), 0) AS gross_profit_millieme
+          COALESCE(SUM(ii.qty * ii.unit_cost_millieme), 0) AS total_cost_millieme,
+          COALESCE(SUM(ii.total_millieme), 0) - COALESCE(SUM(ii.qty * ii.unit_cost_millieme), 0) AS gross_profit_millieme
         FROM invoice_items ii
         JOIN items i ON i.id = ii.item_id
         JOIN invoices inv ON inv.id = ii.invoice_id
