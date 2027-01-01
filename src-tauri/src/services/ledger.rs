@@ -584,3 +584,164 @@ pub async fn reverse_latest_purchase_entry(
 
     Ok(Some(revision_type))
 }
+
+
+pub async fn post_customer_payment(
+    tx: &mut Transaction<'_, Sqlite>,
+    payment_id: i64,
+    receivable_applied_millieme: i64,
+    created_by: Option<i64>,
+) -> Result<(), AppError> {
+    let payment: (String, i64, String, i64) = sqlx::query_as(
+        "SELECT DATE(created_at),amount_millieme,method,entity_id
+         FROM payments WHERE id=? AND entity_type='customer' AND direction='in'",
+    )
+    .bind(payment_id)
+    .fetch_one(&mut **tx)
+    .await?;
+    if receivable_applied_millieme < 0 || receivable_applied_millieme > payment.1 {
+        return Err(AppError::validation("توزيع تحصيل العميل غير صحيح"));
+    }
+
+    let (cash_code, cash_name) = payment_account(&payment.2);
+    let credit_excess = payment.1 - receivable_applied_millieme;
+    let mut lines = vec![PostingLine {
+        account_code: cash_code,
+        account_name: cash_name,
+        account_type: "asset",
+        debit_millieme: payment.1,
+        credit_millieme: 0,
+    }];
+    if receivable_applied_millieme > 0 {
+        lines.push(PostingLine {
+            account_code: "1400",
+            account_name: "العملاء",
+            account_type: "asset",
+            debit_millieme: 0,
+            credit_millieme: receivable_applied_millieme,
+        });
+    }
+    if credit_excess > 0 {
+        lines.push(PostingLine {
+            account_code: "2300",
+            account_name: "أرصدة دائنة للعملاء",
+            account_type: "liability",
+            debit_millieme: 0,
+            credit_millieme: credit_excess,
+        });
+    }
+
+    post_balanced_entry(
+        tx,
+        &payment.0,
+        "تحصيل من عميل",
+        "customer_payment",
+        payment_id,
+        created_by,
+        &lines,
+    )
+    .await?;
+    Ok(())
+}
+
+pub async fn post_supplier_payment(
+    tx: &mut Transaction<'_, Sqlite>,
+    payment_id: i64,
+    payable_applied_millieme: i64,
+    created_by: Option<i64>,
+) -> Result<(), AppError> {
+    let payment: (String, i64, String, i64) = sqlx::query_as(
+        "SELECT DATE(created_at),amount_millieme,method,entity_id
+         FROM payments WHERE id=? AND entity_type='supplier' AND direction='out'",
+    )
+    .bind(payment_id)
+    .fetch_one(&mut **tx)
+    .await?;
+    if payable_applied_millieme < 0 || payable_applied_millieme > payment.1 {
+        return Err(AppError::validation("توزيع دفعة المورد غير صحيح"));
+    }
+
+    let (cash_code, cash_name) = payment_account(&payment.2);
+    let supplier_advance = payment.1 - payable_applied_millieme;
+    let mut lines = Vec::new();
+    if payable_applied_millieme > 0 {
+        lines.push(PostingLine {
+            account_code: "2100",
+            account_name: "الموردون",
+            account_type: "liability",
+            debit_millieme: payable_applied_millieme,
+            credit_millieme: 0,
+        });
+    }
+    if supplier_advance > 0 {
+        lines.push(PostingLine {
+            account_code: "1500",
+            account_name: "دفعات مقدمة للموردين",
+            account_type: "asset",
+            debit_millieme: supplier_advance,
+            credit_millieme: 0,
+        });
+    }
+    lines.push(PostingLine {
+        account_code: cash_code,
+        account_name: cash_name,
+        account_type: "asset",
+        debit_millieme: 0,
+        credit_millieme: payment.1,
+    });
+
+    post_balanced_entry(
+        tx,
+        &payment.0,
+        "سداد إلى مورد",
+        "supplier_payment",
+        payment_id,
+        created_by,
+        &lines,
+    )
+    .await?;
+    Ok(())
+}
+
+pub async fn post_expense(
+    tx: &mut Transaction<'_, Sqlite>,
+    expense_id: i64,
+    created_by: Option<i64>,
+) -> Result<(), AppError> {
+    let (date, amount): (String, i64) = sqlx::query_as(
+        "SELECT DATE(created_at),amount_millieme FROM expenses WHERE id=?",
+    )
+    .bind(expense_id)
+    .fetch_one(&mut **tx)
+    .await?;
+    if amount <= 0 {
+        return Err(AppError::validation("قيمة المصروف غير صحيحة"));
+    }
+    let lines = [
+        PostingLine {
+            account_code: "6400",
+            account_name: "مصروفات تشغيلية عامة",
+            account_type: "expense",
+            debit_millieme: amount,
+            credit_millieme: 0,
+        },
+        PostingLine {
+            account_code: "1110",
+            account_name: "الخزينة الرئيسية",
+            account_type: "asset",
+            debit_millieme: 0,
+            credit_millieme: amount,
+        },
+    ];
+    post_balanced_entry(
+        tx,
+        &date,
+        "إثبات مصروف تشغيلي",
+        "expense",
+        expense_id,
+        created_by,
+        &lines,
+    )
+    .await?;
+    Ok(())
+}
