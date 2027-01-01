@@ -21,6 +21,7 @@ assert not missing, f"Missing tables: {sorted(missing)}"
 
 # Verify branch seed and balanced journal-posting guard.
 assert conn.execute("SELECT COUNT(*) FROM branches WHERE is_main=1").fetchone()[0] == 1
+assert conn.execute("SELECT COUNT(*) FROM chart_of_accounts").fetchone()[0] >= 15
 conn.execute("INSERT INTO fiscal_periods(name,starts_on,ends_on) VALUES('FY test','2027-01-01','2027-12-31')")
 period_id = conn.execute("SELECT id FROM fiscal_periods").fetchone()[0]
 conn.execute("INSERT INTO chart_of_accounts(code,name_ar,account_type) VALUES('1000','الصندوق','asset')")
@@ -59,4 +60,4 @@ try:
     raise AssertionError("Audit delete guard did not fire")
 except sqlite3.IntegrityError:
     pass
-print(f"SQLite migration chain OK: {len(actual)} tables; balanced journal and audit guards verified.")
+print(f"SQLite migration chain OK: {len(actual)} tables; seeded chart of accounts, fiscal period guards, idempotency, balanced journal and audit guards verified.")
