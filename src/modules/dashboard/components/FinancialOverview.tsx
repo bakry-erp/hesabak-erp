@@ -156,7 +156,6 @@ export function FinancialOverview() {
     <div className="space-y-4">
       <SectionCard
         title="الحسابات والربح والخسارة"
-        description="الأرقام من القيود المحاسبية المرحلة، وأرصدة العملاء والموردين والنقدية حتى نهاية الفترة."
         action={
           <div className="flex flex-wrap items-center gap-2">
             <Select value={preset} onValueChange={(value) => setPreset(value as PeriodPreset)}>
@@ -174,6 +173,9 @@ export function FinancialOverview() {
           </div>
         }
       >
+        <p className="mb-4 text-sm leading-6 text-muted-foreground">
+          الأرقام من القيود المحاسبية المرحلة، وأرصدة العملاء والموردين والنقدية حتى نهاية الفترة.
+        </p>
         {preset === "custom" ? (
           <div className="mb-4 grid gap-3 sm:grid-cols-2">
             <label className="space-y-1 text-sm">
