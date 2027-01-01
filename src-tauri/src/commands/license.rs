@@ -141,15 +141,15 @@ mod windows_device {
     }
 
     fn read_machine_guid() -> Result<String, AppError> {
-        const HKEY_LOCAL_MACHINE: Handle = 0x8000_0002usize as Handle;
+        let hkey_local_machine: Handle = 0x8000_0002usize as Handle;
         const KEY_READ: u32 = 0x20019;
         const KEY_WOW64_64KEY: u32 = 0x0100;
         let sub_key: Vec<u16> = "SOFTWARE\\Microsoft\\Cryptography\0".encode_utf16().collect();
         let value_name: Vec<u16> = "MachineGuid\0".encode_utf16().collect();
         let mut handle: Handle = null_mut();
-        let mut status = unsafe { RegOpenKeyExW(HKEY_LOCAL_MACHINE, sub_key.as_ptr(), 0, KEY_READ | KEY_WOW64_64KEY, &mut handle) };
+        let mut status = unsafe { RegOpenKeyExW(hkey_local_machine, sub_key.as_ptr(), 0, KEY_READ | KEY_WOW64_64KEY, &mut handle) };
         if status != 0 {
-            status = unsafe { RegOpenKeyExW(HKEY_LOCAL_MACHINE, sub_key.as_ptr(), 0, KEY_READ, &mut handle) };
+            status = unsafe { RegOpenKeyExW(hkey_local_machine, sub_key.as_ptr(), 0, KEY_READ, &mut handle) };
         }
         if status != 0 {
             return Err(license_error("DEVICE_ID_UNAVAILABLE", "تعذر قراءة معرّف تثبيت Windows.", "Unable to read Windows MachineGuid."));
@@ -478,5 +478,12 @@ mod tests {
     fn uuid_validation_rejects_invalid_values() {
         assert!(is_uuid("d9428888-122b-4c5a-8b0c-7b5a5a5a5a5a"));
         assert!(!is_uuid("not-a-valid-installation-id"));
+    }
+
+    #[test]
+    fn shared_bakry_public_key_blob_is_the_expected_p256_size() {
+        let blob = decode_base64(PUBLIC_KEY_BLOB_BASE64, false).expect("decode public key");
+        assert_eq!(blob.len(), 72);
+        assert_eq!(&blob[..8], &[0x45, 0x43, 0x53, 0x31, 0x20, 0x00, 0x00, 0x00]);
     }
 }
