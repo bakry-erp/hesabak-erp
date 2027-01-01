@@ -20,6 +20,7 @@ use crate::{
     },
 };
 use crate::commands::{auth::SessionStore, guard};
+use crate::commands::notifications::create_local_notification;
 use crate::services::ledger::{post_sale_invoice, post_sales_return};
 
 #[derive(Debug, sqlx::FromRow)]
@@ -669,6 +670,14 @@ async fn create_sale_invoice_impl_tx(
     post_sale_invoice(&mut tx, invoice_id, Some(cashier_id)).await?;
 
     tx.commit().await?;
+
+    let notification_body = format!("تم حفظ فاتورة البيع {} بإجمالي {} مليم.", invoice_number, total_millieme);
+    if let Err(error) = create_local_notification(
+        pool, "sale", "فاتورة بيع جديدة", &notification_body, "info",
+        Some("invoice"), Some(&invoice_id.to_string())
+    ).await {
+        eprintln!("Failed to create local sale notification: {error:?}");
+    }
 
     get_invoice_by_id(pool, invoice_id).await
 }
