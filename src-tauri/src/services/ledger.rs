@@ -372,10 +372,11 @@ pub async fn post_sales_return(
     return_id: i64,
     created_by: Option<i64>,
 ) -> Result<(), AppError> {
-    let details: (String, i64, String, Option<i64>) = sqlx::query_as(
-        "SELECT DATE(r.created_at),r.total_millieme,r.refund_method,i.customer_id
+    let details: (String, i64, String, Option<i64>, Option<i64>) = sqlx::query_as(
+        "SELECT DATE(r.created_at),r.total_millieme,r.refund_method,i.customer_id,c.balance_millieme
          FROM returns r
          JOIN invoices i ON i.id=r.original_invoice_id
+         LEFT JOIN customers c ON c.id=i.customer_id
          WHERE r.id=?",
     )
     .bind(return_id)
@@ -424,22 +425,36 @@ pub async fn post_sales_return(
                 debit_millieme: 0,
                 credit_millieme: details.1,
             });
-        } else if details.3.is_some() {
-            lines.push(PostingLine {
-                account_code: "1400",
-                account_name: "العملاء",
-                account_type: "asset",
-                debit_millieme: 0,
-                credit_millieme: details.1,
-            });
         } else {
-            lines.push(PostingLine {
-                account_code: "2300",
-                account_name: "أرصدة دائنة للعملاء",
-                account_type: "liability",
-                debit_millieme: 0,
-                credit_millieme: details.1,
-            });
+            // Credit returns first settle any customer receivable. Any excess
+            // becomes a customer credit liability, never a negative receivable.
+            let balance_after_return = details.4.unwrap_or(0);
+            let balance_before_return = balance_after_return.saturating_add(details.1);
+            let receivable_applied = if details.3.is_some() {
+                balance_before_return.max(0).min(details.1)
+            } else {
+                0
+            };
+            let customer_credit = details.1 - receivable_applied;
+
+            if receivable_applied > 0 {
+                lines.push(PostingLine {
+                    account_code: "1400",
+                    account_name: "العملاء",
+                    account_type: "asset",
+                    debit_millieme: 0,
+                    credit_millieme: receivable_applied,
+                });
+            }
+            if customer_credit > 0 {
+                lines.push(PostingLine {
+                    account_code: "2300",
+                    account_name: "أرصدة دائنة للعملاء",
+                    account_type: "liability",
+                    debit_millieme: 0,
+                    credit_millieme: customer_credit,
+                });
+            }
         }
 
         post_balanced_entry(
