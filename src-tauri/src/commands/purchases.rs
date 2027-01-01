@@ -15,6 +15,7 @@ use crate::{
     },
 };
 use crate::commands::{auth::SessionStore, guard};
+use crate::services::ledger::post_purchase_invoice;
 
 #[derive(Debug, serde::Serialize, sqlx::FromRow)]
 pub struct PurchaseStats {
@@ -228,6 +229,14 @@ async fn create_purchase_invoice_impl(
     pool: &DbPool,
     payload: CreatePurchasePayload,
 ) -> Result<PurchaseInvoice, AppError> {
+    create_purchase_invoice_impl_as(pool, payload, None).await
+}
+
+async fn create_purchase_invoice_impl_as(
+    pool: &DbPool,
+    payload: CreatePurchasePayload,
+    created_by: Option<i64>,
+) -> Result<PurchaseInvoice, AppError> {
     validate_payload(&payload)?;
 
     let mut tx = pool.begin().await?;
@@ -369,6 +378,8 @@ async fn create_purchase_invoice_impl(
             .execute(&mut *tx)
             .await?;
     }
+
+    post_purchase_invoice(&mut tx, purchase_id, created_by).await?;
 
     tx.commit().await?;
 
@@ -684,9 +695,9 @@ pub async fn create_purchase_invoice(
     token: Option<String>,
     payload: CreatePurchasePayload,
 ) -> Result<PurchaseInvoice, AppError> {
-    guard::require_role(&sessions, &pool, token, guard::ADMIN_OR_ACCOUNTANT).await?;
+    let user = guard::require_role(&sessions, &pool, token, guard::ADMIN_OR_ACCOUNTANT).await?;
 
-    create_purchase_invoice_impl(&pool, payload).await
+    create_purchase_invoice_impl_as(&pool, payload, Some(user.id)).await
 }
 
 #[tauri::command]
