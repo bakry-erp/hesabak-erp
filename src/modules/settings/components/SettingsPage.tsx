@@ -1,12 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import {
-  CircleGauge,
-  Database,
-  Loader2,
-  Printer,
-  ReceiptText,
-  Save,
-} from "lucide-react";
+import { Loader2, Printer, Save } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -18,7 +11,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { parseAppError } from "@/modules/items/utils";
-import { DataImportSection } from "@/modules/settings/DataImportSection";
 import { BackupSection } from "@/modules/settings/BackupSection";
 import { printHtml } from "@/shared/utils/printHtml";
 import { tabLabels } from "@/modules/settings/constants";
@@ -26,16 +18,10 @@ import {
   Field,
   ReceiptSizeOption,
   Section,
-  StatTile,
   ToggleField,
 } from "@/modules/settings/components/SettingPrimitives";
-import {
-  useDbSizeQuery,
-  usePrintersQuery,
-  useVacuumDatabaseMutation,
-} from "@/modules/settings/hooks";
+import { usePrintersQuery } from "@/modules/settings/hooks";
 import type { TabId } from "@/modules/settings/types";
-import { formatBytes } from "@/modules/settings/utils";
 import { applyUiTheme } from "@/shared/utils/theme";
 import { BusinessIcon, businessIcons } from "@/shared/components/BusinessIcon";
 import UsersManagement from "@/modules/settings/users";
@@ -55,7 +41,7 @@ function AdminSettingsPage() {
     if (canAccessUsers) {
       tabs.push("users");
     }
-    tabs.push("backup", "advanced", "password");
+    tabs.push("backup", "password");
     return tabs;
   }, [canAccessUsers]);
 
@@ -78,16 +64,6 @@ function AdminSettingsPage() {
       toast.error(parseAppError(printersQuery.error).message_ar);
     }
   }, [printersQuery.error]);
-
-  const dbSizeQuery = useDbSizeQuery();
-
-  useEffect(() => {
-    if (dbSizeQuery.error) {
-      toast.error(parseAppError(dbSizeQuery.error).message_ar);
-    }
-  }, [dbSizeQuery.error]);
-
-  const vacuumMutation = useVacuumDatabaseMutation();
 
   const saveCurrentSettings = async () => {
     if (!settings.shopName.trim()) {
@@ -407,54 +383,7 @@ function AdminSettingsPage() {
 
       {activeTab === "backup" ? <BackupSection /> : null}
 
-      {activeTab === "advanced" ? (
-        <div className="space-y-6">
-          <DataImportSection />
-          <Section
-            title="متقدم"
-            action={
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  variant="outline"
-                  type="button"
-                  onClick={() => void vacuumMutation.mutateAsync()}
-                  disabled={vacuumMutation.isPending}
-                >
-                  {vacuumMutation.isPending ? (
-                    <Loader2 className="animate-spin" />
-                  ) : (
-                    <Database />
-                  )}
-                  تشغيل VACUUM
-                </Button>
-                <Button variant="outline" type="button" disabled>
-                  تصدير كل البيانات (CSV) - قريباً
-                </Button>
-              </div>
-            }
-          >
-            <div className="grid gap-4 md:grid-cols-2">
-              <StatTile
-                icon={<CircleGauge className="size-4" />}
-                label="حجم ملف قاعدة البيانات"
-                value={
-                  dbSizeQuery.isLoading
-                    ? "جاري التحميل..."
-                    : dbSizeQuery.data != null
-                      ? formatBytes(dbSizeQuery.data)
-                      : "غير متاح"
-                }
-              />
-              <StatTile
-                icon={<ReceiptText className="size-4" />}
-                label="حالة الإعدادات"
-                value={isLoading ? "جاري التحميل..." : "جاهزة"}
-              />
-            </div>
-          </Section>
-        </div>
-      ) : null}
-    </div>
+   </div>
   );
 }
 
