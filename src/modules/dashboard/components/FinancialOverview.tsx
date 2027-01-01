@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import {
   BadgeDollarSign,
   Banknote,
@@ -55,7 +55,7 @@ function MetricCard({
   title: string;
   value: string;
   description?: string;
-  icon: React.ReactNode;
+  icon: ReactNode;
   emphasis?: "default" | "positive" | "negative";
 }) {
   const valueClass =
