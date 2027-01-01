@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import {
-  CheckCircle2, CircleAlert, Copy, KeyRound, LockKeyhole,
+  CheckCircle2, CircleAlert, Copy, Eye, EyeOff, KeyRound, LockKeyhole,
   LogIn, Network, ShieldCheck, UserRound, X,
 } from "lucide-react";
 
@@ -72,6 +72,7 @@ export function LoginPage() {
   const [users, setUsers] = useState<LoginUserOption[]>([]);
   const [selectedUsername, setSelectedUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -166,10 +167,13 @@ export function LoginPage() {
         { token: activationCode.trim() },
         { toast: false },
       );
+      if (!result.active) {
+        setActivationError(result.message);
+        return;
+      }
       setLicenseStatus(result);
       setActivationCode("");
       setActivationOpen(false);
-      if (!result.active) setActivationError(result.message);
     } catch (error) {
       setActivationError(parseAppError(error).message_ar || "تعذر تفعيل الاشتراك.");
     } finally {
@@ -261,15 +265,25 @@ export function LoginPage() {
               <LockKeyhole className="size-4 text-primary" />
               كلمة المرور
             </span>
-            <Input
-              dir="rtl"
-              type="password"
-              autoComplete="current-password"
-              value={password}
-              placeholder="أدخل كلمة المرور..."
-              onChange={(event) => setPassword(event.target.value)}
-              className="h-12 rounded-xl border-primary/25 bg-background"
-            />
+            <div className="relative">
+              <Input
+                dir="rtl"
+                type={showPassword ? "text" : "password"}
+                autoComplete="current-password"
+                value={password}
+                placeholder="أدخل كلمة المرور..."
+                onChange={(event) => setPassword(event.target.value)}
+                className="h-12 rounded-xl border-primary/25 bg-background pl-12"
+              />
+              <button
+                type="button"
+                aria-label={showPassword ? "إخفاء كلمة المرور" : "إظهار كلمة المرور"}
+                onClick={() => setShowPassword((current) => !current)}
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-primary"
+              >
+                {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+              </button>
+            </div>
           </label>
 
           {errorMessage ? (
