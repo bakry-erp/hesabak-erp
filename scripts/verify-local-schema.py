@@ -24,6 +24,15 @@ assert not missing, f"Missing tables: {sorted(missing)}"
 assert conn.execute("SELECT COUNT(*) FROM branches WHERE is_main=1").fetchone()[0] == 1
 assert conn.execute("SELECT COUNT(*) FROM chart_of_accounts").fetchone()[0] >= 15
 assert conn.execute("SELECT COUNT(*) FROM warehouses WHERE is_main=1").fetchone()[0] == 1
+assert conn.execute("SELECT account_type FROM chart_of_accounts WHERE code='4200'").fetchone()[0] == "revenue"
+for table, column in [("items","average_cost_millieme"),("invoice_items","unit_cost_millieme"),("return_items","unit_cost_millieme")]:
+    columns = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
+    assert column in columns, f"Missing historical inventory cost field: {table}.{column}"
+conn.execute("INSERT INTO categories(name_ar) VALUES('متوسط التكلفة')")
+cost_category = conn.execute("SELECT id FROM categories WHERE name_ar='متوسط التكلفة'").fetchone()[0]
+conn.execute("INSERT INTO items(name_ar,category_id,buy_price_millieme) VALUES('صنف تكلفة',?,12500)", (cost_category,))
+cost_item = conn.execute("SELECT id,average_cost_millieme FROM items WHERE name_ar='صنف تكلفة'").fetchone()
+assert cost_item[1] == 12500, "Initial average cost should be seeded from the item buy price"
 conn.execute("INSERT INTO fiscal_periods(name,starts_on,ends_on) VALUES('FY test','2027-01-01','2027-12-31')")
 period_id = conn.execute("SELECT id FROM fiscal_periods").fetchone()[0]
 conn.execute("INSERT INTO chart_of_accounts(code,name_ar,account_type) VALUES('TEST-A','الصندوق','asset')")
@@ -76,4 +85,4 @@ conn.execute("INSERT INTO stock_movements(item_id,delta,movement_type,reference_
 quantities = dict(conn.execute("SELECT warehouse_id,quantity FROM warehouse_stock WHERE item_id=?", (item_id,)).fetchall())
 assert quantities[main_warehouse] == 7 and quantities[second_warehouse] == 3
 assert sum(quantities.values()) == 10
-print(f"SQLite migration chain OK: {len(actual)} tables; seeded chart of accounts, fiscal period guards, idempotency, balanced journal, audit guards and warehouse transfer integrity verified.")
+print(f"SQLite migration chain OK: {len(actual)} tables; historical costs, seeded chart of accounts, fiscal period guards, idempotency, balanced journal, audit guards and warehouse transfer integrity verified.")
