@@ -114,7 +114,8 @@ mod tests {
             "INSERT INTO users (id, name, username, password_hash, role, is_active) VALUES
              (1, 'Admin', 'admin', 'hash', 'admin', 1),
              (2, 'Cashier', 'cashier', 'hash', 'cashier', 1),
-             (3, 'Gone', 'gone', 'hash', 'cashier', 0)",
+             (3, 'Gone', 'gone', 'hash', 'cashier', 0),
+             (4, 'Must Change', 'must-change', 'hash', 'cashier', 1)",
         )
         .execute(&pool)
         .await?;
@@ -182,6 +183,23 @@ mod tests {
             .await
             .unwrap_err();
         assert_eq!(error.code, "FORBIDDEN");
+    }
+
+    #[tokio::test]
+    async fn blocks_default_password_accounts_until_password_is_changed() {
+        let pool = setup_pool().await.unwrap();
+        let store = store_with("tok-force", 4);
+
+        let error = require_role(&store, &pool, Some("tok-force".into()), ANY_ROLE)
+            .await
+            .unwrap_err();
+
+        assert_eq!(error.code, "PASSWORD_CHANGE_REQUIRED");
+
+        let user = require_user(&store, &pool, Some("tok-force".into()))
+            .await
+            .unwrap();
+        assert_eq!(user.must_change_password, 1);
     }
 
     #[tokio::test]
