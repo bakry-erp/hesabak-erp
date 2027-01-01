@@ -50,3 +50,6 @@ INSERT OR IGNORE INTO chart_of_accounts(code,name_ar,account_type,is_control) VA
  ('6400','مصروفات تشغيلية عامة','expense',1);
 UPDATE chart_of_accounts SET parent_id=(SELECT id FROM chart_of_accounts WHERE code='1000') WHERE code='1500';
 UPDATE chart_of_accounts SET parent_id=(SELECT id FROM chart_of_accounts WHERE code='6000') WHERE code='6400';
+
+-- Sales returns and discounts are contra-revenue, not operating expense.
+UPDATE chart_of_accounts SET account_type='revenue' WHERE code='4200';
