@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import {
-  Building2, CheckCircle2, CircleAlert, Copy, KeyRound, LockKeyhole,
+  CheckCircle2, CircleAlert, Copy, KeyRound, LockKeyhole,
   LogIn, Network, ShieldCheck, UserRound, X,
 } from "lucide-react";
 
