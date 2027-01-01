@@ -129,12 +129,6 @@ async fn ensure_default_admin(pool: &DbPool) -> Result<(), sqlx::Error> {
         .fetch_one(pool)
         .await?;
 
-    let (admin_count,): (i64,) = sqlx::query_as(
-        "SELECT COUNT(*) FROM users WHERE username = 'admin'",
-    )
-    .fetch_one(pool)
-    .await?;
-
     if user_count == 0 {
         let password_hash = hash_password("admin123")
             .map_err(|error| sqlx::Error::Io(io::Error::new(io::ErrorKind::Other, error.message_en)))?;
