@@ -410,8 +410,8 @@ mod tests {
             .fetch_one(&migrated).await.unwrap();
         assert_eq!(rows, 2);
         assert_eq!(wal_row, 1);
-        source.close().await.unwrap();
-        migrated.close().await.unwrap();
+        source.close().await;
+        migrated.close().await;
     }
 
     #[tokio::test]
