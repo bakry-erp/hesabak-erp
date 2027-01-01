@@ -12,6 +12,8 @@ import {
 } from "@/components/ui/select";
 import { parseAppError } from "@/modules/items/utils";
 import { BackupSection } from "@/modules/settings/BackupSection";
+import { NotificationSettingsSection } from "@/modules/settings/NotificationSettingsSection";
+import { LocalRuntimeStatus } from "@/modules/settings/LocalRuntimeStatus";
 import { printHtml } from "@/shared/utils/printHtml";
 import { tabLabels } from "@/modules/settings/constants";
 import {
@@ -41,7 +43,7 @@ function AdminSettingsPage() {
     if (canAccessUsers) {
       tabs.push("users");
     }
-    tabs.push("backup", "password");
+    tabs.push("backup", "notifications", "password");
     return tabs;
   }, [canAccessUsers]);
 
@@ -110,6 +112,8 @@ function AdminSettingsPage() {
           حفظ مباشر في قاعدة البيانات.
         </p>
       </header>
+
+      <LocalRuntimeStatus />
 
       <div className="flex flex-wrap gap-2 rounded-2xl border bg-card p-2">
         {availableTabs.map((tabId) => {
@@ -382,6 +386,8 @@ function AdminSettingsPage() {
       {activeTab === "password" ? <PasswordChangeSection /> : null}
 
       {activeTab === "backup" ? <BackupSection /> : null}
+
+      {activeTab === "notifications" ? <NotificationSettingsSection /> : null}
 
    </div>
   );
