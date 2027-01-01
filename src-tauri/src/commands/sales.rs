@@ -20,6 +20,7 @@ use crate::{
     },
 };
 use crate::commands::{auth::SessionStore, guard};
+use crate::services::ledger::{post_sale_invoice, post_sales_return};
 
 #[derive(Debug, sqlx::FromRow)]
 struct ActiveItem {
@@ -37,6 +38,7 @@ struct ReturnableInvoiceItem {
     unit_price_millieme: i64,
     /// Line total after the per-line discount (unit_price * qty - discount).
     total_millieme: i64,
+    unit_cost_millieme: i64,
 }
 
 /// Refund owed for returning `returned_qty` units of an invoice line, based on
@@ -658,6 +660,11 @@ async fn create_sale_invoice_impl_tx(
 
     apply_sale_stock(&mut tx, invoice_id, &payload.items, &validated_items).await?;
     apply_customer_balance_delta(&mut tx, payload.customer_id, balance_delta).await?;
+    let cashier_id: i64 = sqlx::query_scalar("SELECT cashier_id FROM invoices WHERE id=?")
+        .bind(invoice_id)
+        .fetch_one(&mut *tx)
+        .await?;
+    post_sale_invoice(&mut tx, invoice_id, Some(cashier_id)).await?;
 
     tx.commit().await?;
 
@@ -712,7 +719,7 @@ async fn create_return_impl(
     for (invoice_item_id, requested_qty) in &requested_by_invoice_item {
         let original: ReturnableInvoiceItem = sqlx::query_as(
             r#"
-            SELECT id, item_id, qty, unit_price_millieme, total_millieme
+            SELECT id, item_id, qty, unit_price_millieme, total_millieme, unit_cost_millieme
             FROM invoice_items
             WHERE id = ? AND invoice_id = ?
             "#,
@@ -828,9 +835,10 @@ async fn create_return_impl(
               item_id,
               qty,
               unit_price_millieme,
-              total_millieme
+              total_millieme,
+              unit_cost_millieme
             )
-            VALUES (?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
             "#,
         )
         .bind(return_id)
@@ -839,13 +847,31 @@ async fn create_return_impl(
         .bind(item.qty)
         .bind(effective_unit_price)
         .bind(line_total)
+        .bind(original.unit_cost_millieme)
         .execute(&mut *tx)
         .await?;
 
+        let (stock_before, average_before): (i64, i64) = sqlx::query_as(
+            "SELECT current_stock,average_cost_millieme FROM items WHERE id=?",
+        )
+        .bind(original.item_id)
+        .fetch_one(&mut *tx)
+        .await?;
+        let stock_after = stock_before + item.qty;
+        let new_average_cost = if stock_after > 0 {
+            let previous_value = i128::from(stock_before.max(0))
+                * i128::from(average_before.max(0));
+            let returned_value = i128::from(item.qty) * i128::from(original.unit_cost_millieme);
+            i64::try_from((previous_value + returned_value + i128::from(stock_after / 2)) / i128::from(stock_after))
+                .map_err(|_| AppError::validation("متوسط تكلفة المخزون تجاوز النطاق المسموح"))?
+        } else {
+            original.unit_cost_millieme
+        };
         sqlx::query(
-            "UPDATE items SET current_stock = current_stock + ?, updated_at = datetime('now') WHERE id = ?",
+            "UPDATE items SET current_stock=current_stock+?,average_cost_millieme=?,updated_at=datetime('now') WHERE id=?",
         )
         .bind(item.qty)
+        .bind(new_average_cost)
         .bind(original.item_id)
         .execute(&mut *tx)
         .await?;
@@ -880,6 +906,12 @@ async fn create_return_impl(
             .await?;
         }
     }
+
+    let cashier_id: i64 = sqlx::query_scalar("SELECT cashier_id FROM sessions WHERE id=?")
+        .bind(payload.session_id)
+        .fetch_one(&mut *tx)
+        .await?;
+    post_sales_return(&mut tx, return_id, Some(cashier_id)).await?;
 
     tx.commit().await?;
 
