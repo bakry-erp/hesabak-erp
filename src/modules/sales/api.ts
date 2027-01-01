@@ -29,20 +29,3 @@ export function getInvoicePrintData(invoiceId: number) {
   return invoke<InvoicePrintData>("get_invoice_print_data", { invoiceId }, { toast: false });
 }
 
-export function generateInvoicePdf(invoiceId: number) {
-  return invoke<string>("generate_invoice_pdf", { invoiceId }, { toast: false });
-}
-
-export function openWhatsappWithInvoice({
-  invoiceId,
-  invoiceNumber,
-}: {
-  invoiceId: number;
-  invoiceNumber: string;
-}) {
-  return invoke(
-    "open_whatsapp_with_invoice",
-    { invoiceId, invoiceNumber },
-    { toast: false },
-  );
-}
