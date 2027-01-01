@@ -308,6 +308,15 @@ pub async fn post_purchase_invoice(
     purchase_id: i64,
     created_by: Option<i64>,
 ) -> Result<(), AppError> {
+    post_purchase_invoice_as(tx, purchase_id, created_by, "purchase_invoice").await
+}
+
+pub async fn post_purchase_invoice_as(
+    tx: &mut Transaction<'_, Sqlite>,
+    purchase_id: i64,
+    created_by: Option<i64>,
+    source_type: &str,
+) -> Result<(), AppError> {
     let invoice: (String, i64, i64, i64, i64, String) = sqlx::query_as(
         "SELECT DATE(created_at),subtotal_millieme,discount_millieme,total_millieme,paid_millieme,payment_method
          FROM purchase_invoices WHERE id=?",
@@ -347,7 +356,7 @@ pub async fn post_purchase_invoice(
         tx,
         &invoice.0,
         "إثبات فاتورة مشتريات",
-        "purchase_invoice",
+        source_type,
         purchase_id,
         created_by,
         &lines,
@@ -471,4 +480,99 @@ pub async fn post_sales_return(
         .await?;
     }
     Ok(())
+}
+
+
+/// Reverses the most recent posted purchase-invoice entry before an edit.
+/// The original remains immutable; the reversal is a separate, balanced posted entry.
+pub async fn reverse_latest_purchase_entry(
+    tx: &mut Transaction<'_, Sqlite>,
+    purchase_id: i64,
+    created_by: Option<i64>,
+) -> Result<Option<String>, AppError> {
+    let original: Option<(i64, String)> = sqlx::query_as(
+        "SELECT id,source_type FROM journal_entries
+         WHERE source_id=?
+           AND source_type LIKE 'purchase_invoice%'
+           AND reversal_of IS NULL
+           AND status='posted'
+         ORDER BY id DESC LIMIT 1",
+    )
+    .bind(purchase_id)
+    .fetch_optional(&mut **tx)
+    .await?;
+
+    let Some((original_id, _original_type)) = original else {
+        return Ok(None);
+    };
+
+    let revision_number: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM journal_entries
+         WHERE source_id=? AND source_type LIKE 'purchase_invoice%'
+           AND reversal_of IS NULL",
+    )
+    .bind(purchase_id)
+    .fetch_one(&mut **tx)
+    .await?;
+    let reversal_type = format!("purchase_invoice_reversal_{revision_number}");
+    let revision_type = format!("purchase_invoice_revision_{revision_number}");
+
+    let today: String = sqlx::query_scalar("SELECT DATE('now','localtime')")
+        .fetch_one(&mut **tx)
+        .await?;
+    let period_id = ensure_open_period(tx, &today).await?;
+    let next_number: i64 = sqlx::query_scalar(
+        "SELECT COALESCE(MAX(id),0)+1 FROM journal_entries",
+    )
+    .fetch_one(&mut **tx)
+    .await?;
+    let entry_no = format!("REV-{next_number:08}");
+    let reversal_id = sqlx::query(
+        "INSERT INTO journal_entries(entry_no,entry_date,description,source_type,source_id,period_id,status,reversal_of,created_by)
+         VALUES(?,?,? ,?,?,?,'draft',?,?)",
+    )
+    .bind(entry_no)
+    .bind(&today)
+    .bind("عكس قيد فاتورة مشتريات معدّلة")
+    .bind(&reversal_type)
+    .bind(original_id)
+    .bind(period_id)
+    .bind(original_id)
+    .bind(created_by)
+    .execute(&mut **tx)
+    .await?
+    .last_insert_rowid();
+
+    let original_lines: Vec<(i64, i64, i64)> = sqlx::query_as(
+        "SELECT account_id,debit_millieme,credit_millieme
+         FROM journal_lines WHERE journal_entry_id=? ORDER BY id ASC",
+    )
+    .bind(original_id)
+    .fetch_all(&mut **tx)
+    .await?;
+    if original_lines.len() < 2 {
+        return Err(AppError::validation("القيد الأصلي غير مكتمل ولا يمكن عكسه بأمان"));
+    }
+
+    for (account_id, debit, credit) in original_lines {
+        sqlx::query(
+            "INSERT INTO journal_lines(journal_entry_id,account_id,debit_millieme,credit_millieme)
+             VALUES(?,?,?,?)",
+        )
+        .bind(reversal_id)
+        .bind(account_id)
+        .bind(credit)
+        .bind(debit)
+        .execute(&mut **tx)
+        .await?;
+    }
+
+    sqlx::query(
+        "UPDATE journal_entries SET status='posted',posted_at=datetime('now') WHERE id=?",
+    )
+    .bind(reversal_id)
+    .execute(&mut **tx)
+    .await?;
+
+    Ok(Some(revision_type))
 }
