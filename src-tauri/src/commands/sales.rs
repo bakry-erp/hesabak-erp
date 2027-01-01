@@ -583,6 +583,10 @@ async fn create_sale_invoice_impl_tx(
     let mut tx = pool.begin().await?;
 
     ensure_open_session(&mut tx, payload.session_id).await?;
+    let cashier_id: i64 = sqlx::query_scalar("SELECT cashier_id FROM sessions WHERE id=?")
+        .bind(payload.session_id)
+        .fetch_one(&mut *tx)
+        .await?;
 
     let mut validated_items = Vec::with_capacity(payload.items.len());
     for item in &payload.items {
@@ -618,6 +622,7 @@ async fn create_sale_invoice_impl_tx(
           invoice_number,
           customer_id,
           session_id,
+          cashier_id,
           subtotal_millieme,
           discount_millieme,
           tax_millieme,
@@ -627,12 +632,13 @@ async fn create_sale_invoice_impl_tx(
           status,
           notes
         )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         "#,
     )
     .bind(&invoice_number)
     .bind(payload.customer_id)
     .bind(payload.session_id)
+    .bind(cashier_id)
     .bind(subtotal_millieme)
     .bind(payload.global_discount_millieme)
     .bind(tax_millieme)
@@ -660,10 +666,6 @@ async fn create_sale_invoice_impl_tx(
 
     apply_sale_stock(&mut tx, invoice_id, &payload.items, &validated_items).await?;
     apply_customer_balance_delta(&mut tx, payload.customer_id, balance_delta).await?;
-    let cashier_id: i64 = sqlx::query_scalar("SELECT cashier_id FROM invoices WHERE id=?")
-        .bind(invoice_id)
-        .fetch_one(&mut *tx)
-        .await?;
     post_sale_invoice(&mut tx, invoice_id, Some(cashier_id)).await?;
 
     tx.commit().await?;
