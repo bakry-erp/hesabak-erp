@@ -328,15 +328,24 @@ async fn report_profit_analysis_impl(
     date_from: String,
     date_to: String,
 ) -> Result<ProfitReport, AppError> {
+    // Profit is calculated on sales excluding VAT. Per-line and invoice discounts
+    // are both reported; customer receipts are not recognized as revenue again.
     let revenue = sqlx::query_as::<_, RevenueTotals>(
         r#"
         SELECT
-          COALESCE(SUM(total_millieme + discount_millieme), 0) AS gross_revenue_millieme,
-          COALESCE(SUM(discount_millieme), 0) AS total_discount_millieme,
-          COALESCE(SUM(total_millieme), 0) AS net_revenue_millieme
-        FROM invoices
-        WHERE DATE(created_at) BETWEEN ? AND ?
-          AND status != 'cancelled'
+          COALESCE(SUM(inv.subtotal_millieme + COALESCE(line_discounts.total_discount,0)),0)
+            AS gross_revenue_millieme,
+          COALESCE(SUM(inv.discount_millieme + COALESCE(line_discounts.total_discount,0)),0)
+            AS total_discount_millieme,
+          COALESCE(SUM(inv.subtotal_millieme - inv.discount_millieme),0)
+            AS net_revenue_millieme
+        FROM invoices inv
+        LEFT JOIN (
+          SELECT invoice_id,SUM(discount_millieme) AS total_discount
+          FROM invoice_items GROUP BY invoice_id
+        ) line_discounts ON line_discounts.invoice_id=inv.id
+        WHERE DATE(inv.created_at) BETWEEN ? AND ?
+          AND inv.status != 'cancelled'
         "#,
     )
     .bind(&date_from)
@@ -344,14 +353,45 @@ async fn report_profit_analysis_impl(
     .fetch_one(pool)
     .await?;
 
-    let cost_of_goods_millieme = sqlx::query_scalar::<_, i64>(
+    let returns_revenue_millieme = sqlx::query_scalar::<_, i64>(
         r#"
-        SELECT COALESCE(SUM(ii.qty * ii.unit_cost_millieme), 0)
+        SELECT COALESCE(SUM(
+          CASE WHEN inv.total_millieme>0
+            THEN CAST(ret.total_millieme*(inv.subtotal_millieme-inv.discount_millieme)/inv.total_millieme AS INTEGER)
+            ELSE 0 END
+        ),0)
+        FROM returns ret
+        JOIN invoices inv ON inv.id=ret.original_invoice_id
+        WHERE DATE(ret.created_at) BETWEEN ? AND ?
+          AND ret.status != 'cancelled'
+        "#,
+    )
+    .bind(&date_from)
+    .bind(&date_to)
+    .fetch_one(pool)
+    .await?;
+
+    let sales_cost_millieme = sqlx::query_scalar::<_, i64>(
+        r#"
+        SELECT COALESCE(SUM(ii.qty*ii.unit_cost_millieme),0)
         FROM invoice_items ii
-        JOIN items i ON i.id = ii.item_id
-        JOIN invoices inv ON inv.id = ii.invoice_id
+        JOIN invoices inv ON inv.id=ii.invoice_id
         WHERE DATE(inv.created_at) BETWEEN ? AND ?
           AND inv.status != 'cancelled'
+        "#,
+    )
+    .bind(&date_from)
+    .bind(&date_to)
+    .fetch_one(pool)
+    .await?;
+
+    let returned_cost_millieme = sqlx::query_scalar::<_, i64>(
+        r#"
+        SELECT COALESCE(SUM(ri.qty*ri.unit_cost_millieme),0)
+        FROM return_items ri
+        JOIN returns ret ON ret.id=ri.return_id
+        WHERE DATE(ret.created_at) BETWEEN ? AND ?
+          AND ret.status != 'cancelled'
         "#,
     )
     .bind(&date_from)
@@ -371,10 +411,12 @@ async fn report_profit_analysis_impl(
     .fetch_one(pool)
     .await?;
 
-    let gross_profit_millieme = revenue.net_revenue_millieme - cost_of_goods_millieme;
+    let net_revenue_millieme = revenue.net_revenue_millieme - returns_revenue_millieme;
+    let cost_of_goods_millieme = sales_cost_millieme - returned_cost_millieme;
+    let gross_profit_millieme = net_revenue_millieme - cost_of_goods_millieme;
     let net_profit_millieme = gross_profit_millieme - total_expenses_millieme;
-    let profit_margin_percent = if revenue.net_revenue_millieme > 0 {
-        (net_profit_millieme as f64 / revenue.net_revenue_millieme as f64) * 100.0
+    let profit_margin_percent = if net_revenue_millieme > 0 {
+        (net_profit_millieme as f64 / net_revenue_millieme as f64) * 100.0
     } else {
         0.0
     };
@@ -382,7 +424,7 @@ async fn report_profit_analysis_impl(
     Ok(ProfitReport {
         gross_revenue_millieme: revenue.gross_revenue_millieme,
         total_discount_millieme: revenue.total_discount_millieme,
-        net_revenue_millieme: revenue.net_revenue_millieme,
+        net_revenue_millieme,
         cost_of_goods_millieme,
         gross_profit_millieme,
         total_expenses_millieme,
