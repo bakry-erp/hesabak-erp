@@ -2,7 +2,7 @@ use std::{fs, path::{Path, PathBuf}, time::{SystemTime, UNIX_EPOCH}};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use sqlx::{Column, Connection, Row, TypeInfo, ValueRef};
+use sqlx::{Connection, Row, TypeInfo, ValueRef};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
 
 use crate::{db::DbPool, errors::AppError};
@@ -147,25 +147,6 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), AppError> {
     Ok(())
 }
 
-fn bind_value<'q>(
-    query: sqlx::query::Query<'q, sqlx::Sqlite, sqlx::sqlite::SqliteArguments<'q>>,
-    value: &Value,
-) -> sqlx::query::Query<'q, sqlx::Sqlite, sqlx::sqlite::SqliteArguments<'q>>
-{
-    match value {
-        Value::Null => query.bind(Option::<String>::None),
-        Value::Bool(value) => query.bind(if *value { 1_i64 } else { 0_i64 }),
-        Value::Number(value) if value.is_i64() => query.bind(value.as_i64().unwrap_or_default()),
-        Value::Number(value) if value.is_u64() => query.bind(value.as_u64().unwrap_or_default() as i64),
-        Value::Number(value) => query.bind(value.as_f64().unwrap_or_default()),
-        Value::String(value) => query.bind(value.clone()),
-        Value::Array(values) if values.iter().all(|v| v.as_u64().map(|n| n <= 255).unwrap_or(false)) => {
-            query.bind(values.iter().map(|v| v.as_u64().unwrap_or_default() as u8).collect::<Vec<u8>>())
-        }
-        other => query.bind(other.to_string()),
-    }
-}
-
 async fn populate_json_database(pool: &DbPool, backup: &JsonDatabaseBackup, preserved_backup_dir: &str) -> Result<(), AppError> {
     let current_tables = table_names(pool).await?;
     let current_set: std::collections::HashSet<String> = current_tables.iter().cloned().collect();
@@ -219,7 +200,19 @@ async fn populate_json_database(pool: &DbPool, backup: &JsonDatabaseBackup, pres
                 }
                 let mut query = sqlx::query(&sql);
                 for (index, _) in &selected {
-                    query = bind_value(query, &record[*index]);
+                    let value = &record[*index];
+                    query = match value {
+                        Value::Null => query.bind(Option::<String>::None),
+                        Value::Bool(value) => query.bind(if *value { 1_i64 } else { 0_i64 }),
+                        Value::Number(value) if value.is_i64() => query.bind(value.as_i64().unwrap_or_default()),
+                        Value::Number(value) if value.is_u64() => query.bind(value.as_u64().unwrap_or_default() as i64),
+                        Value::Number(value) => query.bind(value.as_f64().unwrap_or_default()),
+                        Value::String(value) => query.bind(value.clone()),
+                        Value::Array(values) if values.iter().all(|item| item.as_u64().map(|number| number <= 255).unwrap_or(false)) => {
+                            query.bind(values.iter().map(|item| item.as_u64().unwrap_or_default() as u8).collect::<Vec<u8>>())
+                        }
+                        other => query.bind(other.to_string()),
+                    };
                 }
                 query.execute(&mut *tx).await.map_err(|error| {
                     io_error("JSON_RESTORE_FAILED", "تعذر استيراد بيانات JSON؛ لم يتم اعتماد الاستيراد", error)
