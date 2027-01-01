@@ -76,12 +76,23 @@ export default function WarehousesPage() {
     queryFn: () => invoke<Transfer[]>("list_stock_transfers"),
   });
 
+  const transferStockQuery = useQuery({
+    queryKey: ["warehouse-transfer-stock", transfer.fromWarehouseId],
+    enabled: Boolean(transfer.fromWarehouseId),
+    queryFn: () =>
+      invoke<StockRow[]>("list_warehouse_stock", {
+        warehouseId: Number(transfer.fromWarehouseId),
+        search: null,
+      }),
+  });
+
   const warehouses = warehousesQuery.data ?? [];
   const stock = stockQuery.data ?? [];
+  const transferStock = transferStockQuery.data ?? [];
   const transfers = transfersQuery.data ?? [];
   const selectedStockItem = useMemo(
-    () => stock.find((row) => row.item_id === Number(transfer.itemId) && row.warehouse_id === Number(transfer.fromWarehouseId)),
-    [stock, transfer.fromWarehouseId, transfer.itemId],
+    () => transferStock.find((row) => row.item_id === Number(transfer.itemId)),
+    [transferStock, transfer.itemId],
   );
 
   const invalidate = async () => {
@@ -203,7 +214,7 @@ export default function WarehousesPage() {
               <span>الصنف المتاح بالمخزن المصدر</span>
               <select className={field} value={transfer.itemId} onChange={(event) => setTransfer((v) => ({ ...v, itemId: event.target.value }))} required>
                 <option value="">اختر الصنف</option>
-                {stock.filter((row) => row.warehouse_id === Number(transfer.fromWarehouseId) && row.quantity > 0).map((row) => (
+                {transferStock.filter((row) => row.quantity > 0).map((row) => (
                   <option key={row.item_id} value={row.item_id}>{row.item_name_ar} — متاح {row.quantity}</option>
                 ))}
               </select>
