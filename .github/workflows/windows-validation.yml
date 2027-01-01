@@ -54,6 +54,10 @@ jobs:
       - name: Run frontend tests
         run: npm test
 
+      - name: Run Rust and SQLite tests on Windows
+        working-directory: src-tauri
+        run: cargo test --locked
+
       - name: Verify local SQLite schema
         run: python scripts/verify-local-schema.py
 
@@ -76,6 +80,43 @@ jobs:
           }
           if (-not (Test-Path "src-tauri/target/release/hesabak_erp.exe")) {
             throw "Hesabak ERP desktop executable was not produced."
+          }
+
+      - name: Smoke-test SQLite startup with Internet blocked
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path "src-tauri/target/release/hesabak_erp.exe").Path
+          $dataDir = Join-Path $env:LOCALAPPDATA "Hesabak ERP"
+          $database = Join-Path $dataDir "hesabak.db"
+          $ruleName = "Hesabak-Offline-Smoke-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+
+          # Block Internet destinations for Hesabak.exe only; keep the Actions runner online.
+          New-NetFirewallRule -DisplayName $ruleName -Program $exe -Direction Outbound -Action Block -RemoteAddress Internet -Profile Any | Out-Null
+          $process = $null
+          try {
+            $process = Start-Process -FilePath $exe -PassThru
+            $deadline = (Get-Date).AddSeconds(30)
+            while ((Get-Date) -lt $deadline) {
+              if ($process.HasExited) {
+                throw "Hesabak exited during the offline SQLite startup check (exit code $($process.ExitCode))."
+              }
+              if ((Test-Path $database) -and (Get-Item $database).Length -gt 1024) {
+                break
+              }
+              Start-Sleep -Milliseconds 300
+            }
+            if (-not (Test-Path $database) -or (Get-Item $database).Length -le 1024) {
+              throw "Hesabak did not initialize its LocalAppData SQLite database while Internet destinations were blocked."
+            }
+            if ($process.HasExited) {
+              throw "Hesabak exited before the offline startup check completed."
+            }
+            Write-Host "PASS: Hesabak remained running and initialized its local SQLite database with Internet destinations blocked."
+          } finally {
+            if ($null -ne $process -and -not $process.HasExited) {
+              Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+            }
+            Remove-NetFirewallRule -DisplayName $ruleName -ErrorAction SilentlyContinue
           }
 
       - name: Upload Windows build artifacts
