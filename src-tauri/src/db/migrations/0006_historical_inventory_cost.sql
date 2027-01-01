@@ -38,3 +38,9 @@ SET unit_cost_millieme=COALESCE(
   (SELECT ii.unit_cost_millieme FROM invoice_items ii WHERE ii.id=return_items.invoice_item_id),0
 )
 WHERE unit_cost_millieme=0;
+
+INSERT OR IGNORE INTO chart_of_accounts(code,name_ar,account_type,is_control)
+VALUES('2300','أرصدة دائنة للعملاء','liability',1);
+UPDATE chart_of_accounts
+SET parent_id=(SELECT id FROM chart_of_accounts WHERE code='2000')
+WHERE code='2300';
