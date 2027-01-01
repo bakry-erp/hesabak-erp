@@ -22,6 +22,7 @@ assert not missing, f"Missing tables: {sorted(missing)}"
 # Verify branch seed and balanced journal-posting guard.
 assert conn.execute("SELECT COUNT(*) FROM branches WHERE is_main=1").fetchone()[0] == 1
 assert conn.execute("SELECT COUNT(*) FROM chart_of_accounts").fetchone()[0] >= 15
+assert conn.execute("SELECT COUNT(*) FROM warehouses WHERE is_main=1").fetchone()[0] == 1
 conn.execute("INSERT INTO fiscal_periods(name,starts_on,ends_on) VALUES('FY test','2027-01-01','2027-12-31')")
 period_id = conn.execute("SELECT id FROM fiscal_periods").fetchone()[0]
 conn.execute("INSERT INTO chart_of_accounts(code,name_ar,account_type) VALUES('1000','الصندوق','asset')")
@@ -60,4 +61,18 @@ try:
     raise AssertionError("Audit delete guard did not fire")
 except sqlite3.IntegrityError:
     pass
-print(f"SQLite migration chain OK: {len(actual)} tables; seeded chart of accounts, fiscal period guards, idempotency, balanced journal and audit guards verified.")
+# Warehouse balances must follow movements, while transfers preserve the item aggregate.
+conn.execute("INSERT INTO categories(name_ar) VALUES('اختبار')")
+category_id = conn.execute("SELECT id FROM categories WHERE name_ar='اختبار'").fetchone()[0]
+conn.execute("INSERT INTO items(name_ar,category_id,current_stock,min_stock) VALUES('صنف مخزن',?,10,1)", (category_id,))
+item_id = conn.execute("SELECT id FROM items WHERE name_ar='صنف مخزن'").fetchone()[0]
+main_warehouse = conn.execute("SELECT id FROM warehouses WHERE is_main=1").fetchone()[0]
+conn.execute("INSERT INTO warehouse_stock(warehouse_id,item_id,quantity) VALUES(?,?,10)", (main_warehouse,item_id))
+conn.execute("INSERT INTO warehouses(code,name_ar,is_main,is_active) VALUES('WH2','المخزن الثاني',0,1)")
+second_warehouse = conn.execute("SELECT id FROM warehouses WHERE code='WH2'").fetchone()[0]
+conn.execute("INSERT INTO stock_movements(item_id,delta,movement_type,reference_type,warehouse_id) VALUES(?, -3,'adjustment','transfer_out',?)", (item_id,main_warehouse))
+conn.execute("INSERT INTO stock_movements(item_id,delta,movement_type,reference_type,warehouse_id) VALUES(?, 3,'adjustment','transfer_in',?)", (item_id,second_warehouse))
+quantities = dict(conn.execute("SELECT warehouse_id,quantity FROM warehouse_stock WHERE item_id=?", (item_id,)).fetchall())
+assert quantities[main_warehouse] == 7 and quantities[second_warehouse] == 3
+assert sum(quantities.values()) == 10
+print(f"SQLite migration chain OK: {len(actual)} tables; seeded chart of accounts, fiscal period guards, idempotency, balanced journal, audit guards and warehouse transfer integrity verified.")
