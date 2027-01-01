@@ -5,8 +5,8 @@ pub struct User {
     pub username: String,
     pub role: String,
     pub is_active: i64,
-    pub must_change_password: i64,
     pub created_at: String,
+    pub must_change_password: i64,
 }
 
 #[derive(Debug, sqlx::FromRow)]
