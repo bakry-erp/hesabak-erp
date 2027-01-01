@@ -23,8 +23,14 @@ pub struct BackupInfo {
 
 impl BackupService {
     pub fn new() -> Self {
-        let data_dir = dirs::data_dir().expect("Unable to resolve app data directory");
-        let app_dir = data_dir.join("pos");
+        // Always resolve the exact same database path used by the SQLite
+        // connection. A second hard-coded path silently made backups fail with
+        // DATABASE_NOT_FOUND on real installations.
+        let db_path = crate::db::database_file_path()
+            .expect("Unable to resolve application SQLite database path");
+        let app_dir = db_path
+            .parent()
+            .expect("SQLite database path must have a parent directory");
         let backup_dir = app_dir.join("backups");
 
         // Best effort here; create_backup retries and reports a proper error.
@@ -33,7 +39,7 @@ impl BackupService {
         }
 
         Self {
-            db_path: app_dir.join("pos.db"),
+            db_path,
             backup_dir,
             max_backups: 7,
         }
