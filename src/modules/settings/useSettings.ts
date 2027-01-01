@@ -8,8 +8,10 @@ import { invoke } from "@/shared/utils/invoke";
 type RawSettings = Record<string, string>;
 
 export type ReceiptSize = "full" | "mini";
+export type UITheme = "light" | "dark" | "bluegold";
 
 export type SettingsValues = {
+  theme: UITheme;
   shopName: string;
   shopAddress: string;
   shopPhone: string;
@@ -31,6 +33,7 @@ export type SettingsValues = {
 };
 
 export const defaultSettings: SettingsValues = {
+  theme: "light",
   shopName: "اسم المحل",
   shopAddress: "العنوان",
   shopPhone: "",
@@ -55,6 +58,7 @@ export function normalizeSettings(
   raw: Partial<RawSettings> | null | undefined,
 ): SettingsValues {
   return {
+    theme: raw?.ui_theme === "dark" || raw?.ui_theme === "bluegold" ? raw.ui_theme : "light",
     shopName: readText(raw?.shop_name, defaultSettings.shopName),
     shopAddress: readText(raw?.shop_address, defaultSettings.shopAddress),
     shopPhone: readText(raw?.shop_phone, defaultSettings.shopPhone),
@@ -108,6 +112,7 @@ export function normalizeSettings(
 
 export function serializeSettings(settings: SettingsValues): RawSettings {
   return {
+    ui_theme: settings.theme,
     shop_name: settings.shopName.trim(),
     shop_address: settings.shopAddress.trim(),
     shop_phone: settings.shopPhone.trim(),
