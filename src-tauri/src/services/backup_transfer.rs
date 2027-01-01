@@ -283,7 +283,7 @@ fn replace_database_file(source: &Path, target: &Path) -> Result<(), AppError> {
     Ok(())
 }
 
-pub async fn import_json(pool: &DbPool, current_db_path: &Path, source: &Path, backup_dir: &Path, safety_backup: impl FnOnce() -> Result<(), AppError>) -> Result<(), AppError> {
+pub async fn import_json(pool: &DbPool, current_db_path: &Path, source: &Path, backup_dir: &Path) -> Result<(), AppError> {
     let bytes = fs::read(source)
         .map_err(|error| io_error("JSON_IMPORT_FAILED", "تعذر قراءة ملف JSON", error))?;
     let backup: JsonDatabaseBackup = serde_json::from_slice(&bytes)
@@ -324,7 +324,6 @@ pub async fn import_json(pool: &DbPool, current_db_path: &Path, source: &Path, b
         return Err(error);
     }
 
-    safety_backup()?;
     pool.close().await;
     replace_database_file(&temp_path, current_db_path)?;
     let _ = fs::remove_file(&temp_path);
