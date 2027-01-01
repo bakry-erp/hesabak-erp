@@ -5,4 +5,5 @@ export type TabId =
   | "users"
   | "backup"
   | "advanced"
+  | "notifications"
   | "password";
