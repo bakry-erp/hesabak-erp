@@ -265,6 +265,7 @@ pub async fn post_sale_invoice(
         &lines,
     )
     .await?;
+    }
 
     let cogs: i64 = sqlx::query_scalar(
         "SELECT COALESCE(SUM(qty*unit_cost_millieme),0) FROM invoice_items WHERE invoice_id=?",
@@ -383,7 +384,7 @@ pub async fn post_sales_return(
 
     let (base_return,): (i64,) = sqlx::query_as(
         "SELECT COALESCE(SUM(CASE WHEN i.total_millieme>0
-                    THEN CAST(ri.total_millieme*i.subtotal_millieme/i.total_millieme AS INTEGER)
+                    THEN CAST(ri.total_millieme*(i.subtotal_millieme-i.discount_millieme)/i.total_millieme AS INTEGER)
                     ELSE ri.total_millieme END),0)
          FROM return_items ri
          JOIN returns r ON r.id=ri.return_id
@@ -423,7 +424,7 @@ pub async fn post_sales_return(
                 debit_millieme: 0,
                 credit_millieme: details.1,
             });
-        } else {
+        } else if details.3.is_some() {
             lines.push(PostingLine {
                 account_code: "1400",
                 account_name: "العملاء",
@@ -431,9 +432,18 @@ pub async fn post_sales_return(
                 debit_millieme: 0,
                 credit_millieme: details.1,
             });
+        } else {
+            lines.push(PostingLine {
+                account_code: "2300",
+                account_name: "أرصدة دائنة للعملاء",
+                account_type: "liability",
+                debit_millieme: 0,
+                credit_millieme: details.1,
+            });
         }
     }
 
+    if details.1 > 0 {
     post_balanced_entry(
         tx,
         &details.0,
