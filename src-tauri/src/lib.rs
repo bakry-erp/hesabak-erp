@@ -53,7 +53,7 @@ use commands::{
         create_purchase_invoice, get_item_purchase_history, get_purchase_detail, get_purchase_stats,
         list_purchases, update_purchase_invoice,
     },
-    backup::{list_backups, restore_backup, trigger_backup},
+    backup::{get_backup_directory, import_json_backup, import_sqlite_backup, list_backups, restore_backup, set_backup_directory, trigger_backup},
     sessions::{
         close_session, get_active_session, get_session_sales_total_millieme, open_session,
     },
@@ -109,6 +109,13 @@ pub fn run() {
         .setup(|app| {
             let pool = tauri::async_runtime::block_on(db::get_pool());
             let backup_service = BackupService::new();
+            let configured_backup_dir = tauri::async_runtime::block_on(async {
+                sqlx::query_scalar::<_, String>("SELECT value FROM settings WHERE key='backup_directory'")
+                    .fetch_optional(&pool).await.unwrap_or(None)
+            });
+            if let Some(path) = configured_backup_dir {
+                let _ = backup_service.set_backup_directory(std::path::PathBuf::from(path));
+            }
             let worker_pool = pool.clone();
             app.manage(pool);
             app.manage(backup_service.clone());
@@ -187,6 +194,10 @@ pub fn run() {
             trigger_backup,
             list_backups,
             restore_backup,
+            get_backup_directory,
+            set_backup_directory,
+            import_json_backup,
+            import_sqlite_backup,
             create_sale_invoice,
             create_return,
             list_invoices,
