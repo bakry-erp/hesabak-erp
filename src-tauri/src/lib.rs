@@ -7,6 +7,7 @@ mod services;
 use serde::Serialize;
 use tauri::{Manager, State};
 
+use commands::branches::{create_branch, list_branches, set_branch_active, update_branch};
 use commands::{
     accounting::{
         create_chart_account, create_fiscal_period, create_journal_entry, get_trial_balance,
@@ -132,6 +133,10 @@ pub fn run() {
             get_db_info,
             login,
             logout,
+            list_branches,
+            create_branch,
+            update_branch,
+            set_branch_active,
             list_warehouses,
             create_warehouse,
             list_warehouse_stock,
