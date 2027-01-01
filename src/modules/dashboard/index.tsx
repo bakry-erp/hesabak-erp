@@ -7,6 +7,7 @@ import {
   ListSkeleton,
 } from "@/modules/dashboard/components/DashboardStates";
 import { KpiCards } from "@/modules/dashboard/components/KpiCards";
+import { FinancialOverview } from "@/modules/dashboard/components/FinancialOverview";
 import { LowStockPanel } from "@/modules/dashboard/components/LowStockPanel";
 import { BulkBarcodePrintSection } from "@/modules/dashboard/components/BulkBarcodePrintSection";
 import { QuickActions } from "@/modules/dashboard/components/QuickActions";
@@ -95,7 +96,7 @@ export default function DashboardPage() {
       <header className="space-y-1">
         <h1 className="text-3xl font-semibold tracking-tight">لوحة التحكم</h1>
         <p className="text-sm text-muted-foreground">
-          ملخص سريع للمبيعات والمخزون والفواتير.
+          ملخص المبيعات والمخزون، مع متابعة الربح والخسارة والمستحقات.
         </p>
       </header>
 
@@ -114,6 +115,8 @@ export default function DashboardPage() {
         isLoading={dashboardQuery.isLoading}
         isError={dashboardQuery.isError}
       />
+
+      <FinancialOverview />
 
       <section className="grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(320px,2fr)]">
         <SectionCard title="مبيعات آخر 7 أيام" className="min-h-95">
