@@ -69,6 +69,9 @@ jobs:
           npm ci
           npm run build
 
+      - name: Normalize Tauri icons
+        run: npm run tauri -- icon src-tauri/icons/icon.png --output src-tauri/icons
+
       - name: Run Rust tests
         working-directory: src-tauri
         run: cargo test
