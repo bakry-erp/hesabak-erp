@@ -15,7 +15,9 @@ use crate::{
     },
 };
 use crate::commands::{auth::SessionStore, guard};
-use crate::services::ledger::post_purchase_invoice;
+use crate::services::ledger::{
+    post_purchase_invoice, post_purchase_invoice_as, reverse_latest_purchase_entry,
+};
 
 #[derive(Debug, serde::Serialize, sqlx::FromRow)]
 pub struct PurchaseStats {
@@ -390,6 +392,14 @@ async fn update_purchase_invoice_impl(
     pool: &DbPool,
     payload: UpdatePurchasePayload,
 ) -> Result<PurchaseInvoice, AppError> {
+    update_purchase_invoice_impl_as(pool, payload, None).await
+}
+
+async fn update_purchase_invoice_impl_as(
+    pool: &DbPool,
+    payload: UpdatePurchasePayload,
+    created_by: Option<i64>,
+) -> Result<PurchaseInvoice, AppError> {
     validate_purchase_input(
         &payload.items,
         payload.global_discount_millieme,
@@ -416,6 +426,9 @@ async fn update_purchase_invoice_impl(
     .fetch_all(&mut *tx)
     .await?;
 
+    let revision_source_type =
+        reverse_latest_purchase_entry(&mut tx, payload.purchase_id, created_by).await?;
+
     // Validate that every new line references an existing, active item before
     // mutating anything.
     let mut validated_items = Vec::with_capacity(payload.items.len());
@@ -426,15 +439,33 @@ async fn update_purchase_invoice_impl(
 
     // ── Reverse the old invoice's stock effects ──────────────────────────
     for old_item in &existing_items {
+        let (stock_before, average_before): (i64, i64) = sqlx::query_as(
+            "SELECT current_stock,average_cost_millieme FROM items WHERE id=?",
+        )
+        .bind(old_item.item_id)
+        .fetch_one(&mut *tx)
+        .await?;
+        let stock_after = stock_before - old_item.qty;
+        let remaining_value = i128::from(stock_before.max(0))
+            * i128::from(average_before.max(0))
+            - i128::from(old_item.qty) * i128::from(old_item.unit_cost_millieme);
+        let average_after = if stock_after > 0 && remaining_value > 0 {
+            i64::try_from(remaining_value / i128::from(stock_after))
+                .map_err(|_| AppError::validation("تعذر إعادة حساب متوسط تكلفة المخزون"))?
+        } else {
+            0
+        };
         sqlx::query(
             r#"
             UPDATE items SET
               current_stock = current_stock - ?,
+              average_cost_millieme = ?,
               updated_at = datetime('now')
             WHERE id = ?
             "#,
         )
         .bind(old_item.qty)
+        .bind(average_after)
         .bind(old_item.item_id)
         .execute(&mut *tx)
         .await?;
@@ -511,17 +542,35 @@ async fn update_purchase_invoice_impl(
         .execute(&mut *tx)
         .await?;
 
+        let (stock_before, average_before): (i64, i64) = sqlx::query_as(
+            "SELECT current_stock,average_cost_millieme FROM items WHERE id=?",
+        )
+        .bind(active_item.id)
+        .fetch_one(&mut *tx)
+        .await?;
+        let stock_after = stock_before + item.qty;
+        let new_average_cost = if stock_after > 0 {
+            let previous_value = i128::from(stock_before.max(0))
+                * i128::from(average_before.max(0));
+            let received_value = i128::from(item.qty) * i128::from(item.unit_cost_millieme);
+            i64::try_from((previous_value + received_value + i128::from(stock_after / 2)) / i128::from(stock_after))
+                .map_err(|_| AppError::validation("متوسط تكلفة المخزون تجاوز النطاق المسموح"))?
+        } else {
+            item.unit_cost_millieme
+        };
         sqlx::query(
             r#"
             UPDATE items SET
               current_stock = current_stock + ?,
               buy_price_millieme = ?,
+              average_cost_millieme = ?,
               updated_at = datetime('now')
             WHERE id = ?
             "#,
         )
         .bind(item.qty)
         .bind(item.unit_cost_millieme)
+        .bind(new_average_cost)
         .bind(active_item.id)
         .execute(&mut *tx)
         .await?;
@@ -571,6 +620,15 @@ async fn update_purchase_invoice_impl(
     }
     update.push(" WHERE id = ").push_bind(payload.purchase_id);
     update.build().execute(&mut *tx).await?;
+
+    let revision_source_type = revision_source_type.unwrap_or_else(|| "purchase_invoice".to_owned());
+    post_purchase_invoice_as(
+        &mut tx,
+        payload.purchase_id,
+        created_by,
+        &revision_source_type,
+    )
+    .await?;
 
     tx.commit().await?;
 
@@ -707,9 +765,9 @@ pub async fn update_purchase_invoice(
     token: Option<String>,
     payload: UpdatePurchasePayload,
 ) -> Result<PurchaseInvoice, AppError> {
-    guard::require_role(&sessions, &pool, token, guard::ADMIN_OR_ACCOUNTANT).await?;
+    let user = guard::require_role(&sessions, &pool, token, guard::ADMIN_OR_ACCOUNTANT).await?;
 
-    update_purchase_invoice_impl(&pool, payload).await
+    update_purchase_invoice_impl_as(&pool, payload, Some(user.id)).await
 }
 
 #[tauri::command]
