@@ -36,6 +36,9 @@ jobs:
       - name: Run frontend tests
         run: npm test
 
+      - name: Verify local SQLite schema
+        run: python scripts/verify-local-schema.py
+
       - name: Build Windows desktop installer
         run: npm run tauri -- build --bundles msi
 
