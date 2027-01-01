@@ -75,7 +75,7 @@ fn row_value(row: &sqlx::sqlite::SqliteRow, index: usize) -> Result<Value, AppEr
 
 pub async fn export_json(pool: &DbPool, path: &Path) -> Result<(), AppError> {
     let mut tx = pool.begin().await?;
-    let names = table_names(&pool).await?;
+    let names = table_names(pool).await?;
     let mut tables = Vec::with_capacity(names.len());
 
     for name in names {
@@ -167,50 +167,78 @@ fn bind_value(query: sqlx::query::Query<'_, sqlx::Sqlite, sqlx::sqlite::SqliteAr
 async fn populate_json_database(pool: &DbPool, backup: &JsonDatabaseBackup, preserved_backup_dir: &str) -> Result<(), AppError> {
     let current_tables = table_names(pool).await?;
     let current_set: std::collections::HashSet<String> = current_tables.iter().cloned().collect();
-    let mut connection = pool.acquire().await?;
-    sqlx::query("PRAGMA foreign_keys=OFF").execute(&mut *connection).await?;
-    let mut tx = connection.begin().await?;
-
+    let mut available_columns = std::collections::HashMap::new();
     for table in &current_tables {
-        sqlx::query(&format!("DELETE FROM {}", quote_identifier(table)))
-            .execute(&mut *tx).await?;
+        available_columns.insert(table.clone(), table_columns(pool, table).await?);
     }
 
-    for table in &backup.tables {
-        if !current_set.contains(&table.name) || table.columns.is_empty() {
-            continue;
+    // Temporarily remove triggers on the isolated staging database. This is
+    // essential for append-only audit tables; every trigger is restored before
+    // the staged database can be committed.
+    let trigger_rows = sqlx::query("SELECT name, sql FROM sqlite_master WHERE type='trigger' AND sql IS NOT NULL")
+        .fetch_all(pool).await?;
+    let mut triggers = Vec::new();
+    for row in trigger_rows {
+        triggers.push((row.try_get::<String, _>("name")?, row.try_get::<String, _>("sql")?));
+    }
+    for (name, _) in &triggers {
+        sqlx::query(&format!("DROP TRIGGER IF EXISTS {}", quote_identifier(name)))
+            .execute(pool).await?;
+    }
+
+    let result = async {
+        let mut connection = pool.acquire().await?;
+        sqlx::query("PRAGMA foreign_keys=OFF").execute(&mut *connection).await?;
+        let mut tx = connection.begin().await?;
+
+        for table in &current_tables {
+            sqlx::query(&format!("DELETE FROM {}", quote_identifier(table)))
+                .execute(&mut *tx).await?;
         }
-        let available = table_columns(pool, &table.name).await?;
-        let selected: Vec<(usize, String)> = table.columns.iter().enumerate()
-            .filter(|(_, name)| available.contains(name))
-            .map(|(index, name)| (index, name.clone()))
-            .collect();
-        if selected.is_empty() { continue; }
 
-        let column_sql = selected.iter().map(|(_, name)| quote_identifier(name)).collect::<Vec<_>>().join(",");
-        let placeholders = vec!["?"; selected.len()].join(",");
-        let sql = format!("INSERT INTO {} ({}) VALUES ({})", quote_identifier(&table.name), column_sql, placeholders);
+        for table in &backup.tables {
+            if !current_set.contains(&table.name) || table.columns.is_empty() {
+                continue;
+            }
+            let available = available_columns.get(&table.name).expect("table schema was collected");
+            let selected: Vec<(usize, String)> = table.columns.iter().enumerate()
+                .filter(|(_, name)| available.contains(name))
+                .map(|(index, name)| (index, name.clone()))
+                .collect();
+            if selected.is_empty() { continue; }
 
-        for record in &table.rows {
-            if record.len() != table.columns.len() {
-                return Err(AppError::new("INVALID_JSON_BACKUP", "ملف JSON غير مكتمل أو تالف", "A JSON backup row has an invalid column count"));
+            let column_sql = selected.iter().map(|(_, name)| quote_identifier(name)).collect::<Vec<_>>().join(",");
+            let placeholders = vec!["?"; selected.len()].join(",");
+            let sql = format!("INSERT INTO {} ({}) VALUES ({})", quote_identifier(&table.name), column_sql, placeholders);
+
+            for record in &table.rows {
+                if record.len() != table.columns.len() {
+                    return Err(AppError::new("INVALID_JSON_BACKUP", "ملف JSON غير مكتمل أو تالف", "A JSON backup row has an invalid column count"));
+                }
+                let mut query = sqlx::query(&sql);
+                for (index, _) in &selected {
+                    query = bind_value(query, &record[*index]);
+                }
+                query.execute(&mut *tx).await.map_err(|error| {
+                    io_error("JSON_RESTORE_FAILED", "تعذر استيراد بيانات JSON؛ لم يتم اعتماد الاستيراد", error)
+                })?;
             }
-            let mut query = sqlx::query(&sql);
-            for (index, _) in &selected {
-                query = bind_value(query, &record[*index]);
-            }
-            query.execute(&mut *tx).await.map_err(|error| {
-                io_error("JSON_RESTORE_FAILED", "تعذر استيراد بيانات JSON؛ لم يتم اعتماد الاستيراد", error)
-            })?;
         }
-    }
 
-    if current_set.contains("settings") {
-        sqlx::query("INSERT INTO settings(key,value,updated_at) VALUES('backup_directory', ?, datetime('now')) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=datetime('now')")
-            .bind(preserved_backup_dir).execute(&mut *tx).await?;
+        if current_set.contains("settings") {
+            sqlx::query("INSERT INTO settings(key,value,updated_at) VALUES('backup_directory', ?, datetime('now')) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=datetime('now')")
+                .bind(preserved_backup_dir).execute(&mut *tx).await?;
+        }
+        tx.commit().await?;
+        Ok::<(), AppError>(())
+    }.await;
+
+    // Recreate all original trigger SQL even if data import fails; staging is
+    // disposable, but returning an accurate error helps diagnose the bad file.
+    for (_, sql) in &triggers {
+        sqlx::query(sql).execute(pool).await?;
     }
-    tx.commit().await?;
-    Ok(())
+    result
 }
 
 async fn validate_database(path: &Path) -> Result<(), AppError> {
