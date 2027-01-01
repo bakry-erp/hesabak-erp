@@ -105,6 +105,7 @@ async fn shop_info_from_settings(pool: &DbPool) -> Result<ShopInfo, AppError> {
             .cloned()
             .unwrap_or_else(|| "العنوان غير محدد".to_owned()),
         shop_phone: settings.get("shop_phone").cloned().unwrap_or_default(),
+        shop_icon_name: settings.get("shop_icon_name").cloned().unwrap_or_else(|| "store".to_owned()),
     })
 }
 
