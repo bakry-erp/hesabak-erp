@@ -1,29 +1,26 @@
-# Wizan ERP — Offline SQLite foundation
+# حسابك ERP — Hesabak ERP
 
-The target Windows edition is a local desktop application with a local API and
-one SQLite database file. The runtime must not require Docker, PostgreSQL,
-cloud services, internet access, or remote assets.
+برنامج محاسبة وإدارة أعمال لسطح مكتب Windows، مصمم للعمل محليًا وأوفلاين بالكامل.
 
-## Current repository contents
+## المبادئ الأساسية
+- قاعدة بيانات SQLite محلية، دون PostgreSQL أو Docker أو خدمات سحابية للتشغيل اليومي.
+- واجهة عربية RTL سهلة وسريعة، مع تجربة استخدام مناسبة للمحال والشركات الصغيرة والمتوسطة.
+- وحدات مستقلة للمبيعات، المشتريات، المخزون، العملاء، الموردين، الخزينة والبنوك، المصروفات، والموارد البشرية.
+- محاسبة مزدوجة ودفتر أستاذ وتقارير مالية موثوقة.
+- لوحة تحكم تعرض: إجمالي المبيعات، أرصدة العملاء، مستحقات الموردين، صافي الربح، الخسارة، وصافي نتيجة الفترة.
+- الربح يُحسب من الإيرادات مطروحًا منها تكلفة البضاعة المباعة والمصروفات والتكاليف، ولا يُساوى بين التحصيل والربح أو بين المشتريات ومصروفات الفترة.
+- نسخ احتياطي واستعادة وسجل تدقيق وحماية من تلف البيانات.
 
-- `app/database/sqlite/`: initial SQLite engine and verified backup/restore primitives.
-- `desktop/`: Windows desktop host and installer foundation.
-- `web/`: React UI source.
-- `migrations/`: existing migration history requiring dialect conversion.
-- `tests/`: unit, integration, security and accounting tests.
-- `scripts/check_sqlite_compat.py`: scanner for PostgreSQL-specific constructs.
+## هيكل المشروع
+- `app/` منطق التطبيق والوحدات والخدمات.
+- `web/` واجهة المستخدم.
+- `desktop/` غلاف Windows والتغليف.
+- `migrations/` ترحيلات SQLite.
+- `tests/` اختبارات الوحدة والتكامل والأوفلاين والمحاسبة.
+- `docs/` المعمارية والقرارات والأدلة.
 
-## Important migration boundary
+## الحالة
+هذا المستودع جرى تنظيفه وإعادة تهيئته كبداية منظمة للمشروع الجديد. لا تعتبر هذه الحالة إصدارًا جاهزًا للبيع أو EXE مختبرًا. يجب استكمال التنفيذ والاختبارات والتحقق من التوافق قبل إصدار نسخة إنتاجية.
 
-The source archive currently uses PostgreSQL + asyncpg and PostgreSQL row-level
-security. The SQLite adapter is a foundation, not a completed migration.
-Alembic revisions, JSONB columns, RLS dependencies, tenant scoping, startup
-lifecycle, desktop packaging and integration tests must all be converted before
-the app can be called fully offline.
-
-See:
-- `docs/ARCHITECTURE_OFFLINE_SQLITE_AR.md`
-- `docs/REPOSITORY_REVIEW_AR.md`
-- `docs/IMPLEMENTATION_CHECKLIST_AR.md`
-- `docs/PROJECT_STRUCTURE_AR.md`
-- `docs/decisions/0001-local-sqlite-runtime.md`
+## سياسة المساهمات
+راجع `docs/PROJECT_RULES_AR.md` قبل إضافة أي وحدة أو تغيير في المعمارية.
