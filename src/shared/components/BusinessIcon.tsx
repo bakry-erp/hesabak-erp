@@ -1,5 +1,5 @@
 import {
-  Activity, Anchor, Archive, Armchair, Award, Banknote, BarChart3, Bell,
+  Activity, Anchor, Archive, Award, Banknote, BarChart3, Bell,
   Bike, BookOpen, BriefcaseBusiness, Building2, Calculator, CalendarDays,
   Car, ChartNoAxesCombined, ChefHat, ClipboardList, Coffee, Cog, Compass,
   Cpu, CreditCard, Factory, FileText, Fingerprint, Flame, Flower2, Folder,
