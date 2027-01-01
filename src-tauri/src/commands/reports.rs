@@ -449,6 +449,8 @@ pub struct FinancialOverviewReport {
     pub receivables_millieme: i64,
     pub payables_millieme: i64,
     pub cash_and_bank_millieme: i64,
+    pub inventory_cost_value_millieme: i64,
+    pub inventory_retail_value_millieme: i64,
     pub has_posted_entries: i64,
 }
 
@@ -582,7 +584,15 @@ async fn report_financial_overview_impl(
               SELECT SUM(b.debits - b.credits)
               FROM closing_balances b
               WHERE b.account_id IN (SELECT id FROM cash_bank_tree)
-            ), 0) AS cash_and_bank_millieme
+            ), 0) AS cash_and_bank_millieme,
+            COALESCE((
+              SELECT SUM(current_stock * average_cost_millieme)
+              FROM items WHERE is_active = 1 AND current_stock > 0
+            ), 0) AS inventory_cost_value_millieme,
+            COALESCE((
+              SELECT SUM(current_stock * sell_price_millieme)
+              FROM items WHERE is_active = 1 AND current_stock > 0
+            ), 0) AS inventory_retail_value_millieme
         )
         SELECT
           p.gross_sales_revenue_millieme,
@@ -617,6 +627,8 @@ async fn report_financial_overview_impl(
           b.receivables_millieme,
           b.payables_millieme,
           b.cash_and_bank_millieme,
+          b.inventory_cost_value_millieme,
+          b.inventory_retail_value_millieme,
           CASE WHEN EXISTS (
             SELECT 1 FROM journal_entries
             WHERE status = 'posted' AND entry_date >= ? AND entry_date <= ?
