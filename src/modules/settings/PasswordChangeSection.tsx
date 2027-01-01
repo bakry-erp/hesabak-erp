@@ -4,6 +4,7 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { parseAppError } from "@/modules/items/utils";
 import { useAuthStore } from "@/store/authSlice";
 
 export function PasswordChangeSection() {
@@ -39,11 +40,7 @@ export function PasswordChangeSection() {
       setConfirmPassword("");
       toast.success("تم تغيير كلمة المرور بنجاح");
     } catch (error) {
-      const message =
-        error && typeof error === "object" && "message" in error
-          ? String(error.message)
-          : "تعذر تغيير كلمة المرور";
-      toast.error(message);
+      toast.error(parseAppError(error).message_ar);
     } finally {
       setIsSaving(false);
     }
