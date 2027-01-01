@@ -1,3 +1,4 @@
+pub mod accounting;
 pub mod auth;
 pub mod backup;
 pub mod customers;
