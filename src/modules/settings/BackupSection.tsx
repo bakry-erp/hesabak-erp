@@ -18,7 +18,6 @@ import { parseAppError } from "@/modules/items/utils";
 import { SectionCard } from "@/shared/components/SectionCard";
 import { invoke } from "@/shared/utils/invoke";
 import { useDbSizeQuery, useVacuumDatabaseMutation } from "@/modules/settings/hooks";
-import { formatBytes } from "@/modules/settings/utils";
 
 type BackupInfo = {
   filename: string;
