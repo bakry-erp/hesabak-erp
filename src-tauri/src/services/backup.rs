@@ -407,7 +407,7 @@ mod tests {
     #[test]
     fn restore_backup_replaces_current_database() {
         let (service, db_path) = prepare_service();
-        let backup_dir = service.backup_dir.clone();
+        let backup_dir = service.backup_directory();
 
         write_file(&db_path, "current-db");
         let restore_source = backup_dir.join("pos_20260101_010101.db");
@@ -475,7 +475,7 @@ mod tests {
     #[test]
     fn restore_backup_removes_stale_wal_sidecars() {
         let (service, db_path) = prepare_service();
-        let backup_dir = service.backup_dir.clone();
+        let backup_dir = service.backup_directory();
 
         write_file(&db_path, "current-db");
         write_file(&PathBuf::from(format!("{}-wal", db_path.display())), "stale-wal");
