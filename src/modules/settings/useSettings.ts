@@ -136,7 +136,10 @@ export function serializeSettings(settings: SettingsValues): RawSettings {
 
 export function useSettings() {
   const queryClient = useQueryClient();
-  const [settings, setSettings] = useState<SettingsValues>(defaultSettings);
+  const [settings, setSettings] = useState<SettingsValues>(() => ({
+    ...defaultSettings,
+    theme: readCachedTheme(),
+  }));
 
   const settingsQuery = useQuery({
     queryKey: ["settings"],
@@ -149,6 +152,7 @@ export function useSettings() {
   useEffect(() => {
     if (settingsQuery.data) {
       setSettings(settingsQuery.data);
+      cacheTheme(settingsQuery.data.theme);
     }
   }, [settingsQuery.data]);
 
@@ -171,6 +175,7 @@ export function useSettings() {
     },
     onSuccess: async (next) => {
       setSettings(next);
+      cacheTheme(next.theme);
       await queryClient.invalidateQueries({ queryKey: ["settings"] });
       toast.success("تم حفظ الإعدادات بنجاح");
     },
@@ -204,4 +209,23 @@ function readBoolean(value: string | undefined, fallback: boolean): boolean {
   }
 
   return value === "1" || value === "true" || value === "yes";
+}
+
+const THEME_CACHE_KEY = "hesabak.ui.theme";
+
+function readCachedTheme(): UITheme {
+  try {
+    const value = localStorage.getItem(THEME_CACHE_KEY);
+    return value === "dark" || value === "bluegold" ? value : "light";
+  } catch {
+    return "light";
+  }
+}
+
+function cacheTheme(theme: UITheme): void {
+  try {
+    localStorage.setItem(THEME_CACHE_KEY, theme);
+  } catch {
+    // The database remains the source of truth when browser storage is unavailable.
+  }
 }
