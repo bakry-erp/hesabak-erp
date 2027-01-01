@@ -63,6 +63,7 @@ async fn create_expense_impl_as(
     if amount_millieme <= 0 {
         return Err(AppError::validation("المبلغ يجب أن يكون أكبر من صفر"));
     }
+    let created_by = created_by.unwrap_or(1);
 
     let mut tx = pool.begin().await?;
     let result = sqlx::query(
