@@ -37,9 +37,8 @@ use commands::{
         list_categories, list_items, update_item,
     },
     print::{
-        generate_invoice_pdf, get_barcode_print_data, get_invoice_print_data,
+        get_barcode_print_data, get_invoice_print_data,
         get_label_printer_list, get_purchase_print_data, get_return_print_data, list_printers,
-        open_whatsapp_with_invoice,
     },
     reports::{
         report_customer_balances, report_customer_profits, report_daily_sales, report_financial_overview, report_item_profits,
@@ -200,7 +199,6 @@ pub fn verify_local_runtime() -> i32 {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_process::init())
@@ -325,12 +323,10 @@ pub fn run() {
             update_purchase_invoice,
             get_purchase_stats,
             get_item_purchase_history,
-            generate_invoice_pdf,
             get_invoice_print_data,
             get_purchase_print_data,
             get_return_print_data,
             get_barcode_print_data,
-            open_whatsapp_with_invoice,
             list_printers,
             get_label_printer_list,
             create_expense,
