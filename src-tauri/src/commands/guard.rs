@@ -111,11 +111,11 @@ mod tests {
             })?;
 
         sqlx::query(
-            "INSERT INTO users (id, name, username, password_hash, role, is_active) VALUES
-             (1, 'Admin', 'admin', 'hash', 'admin', 1),
-             (2, 'Cashier', 'cashier', 'hash', 'cashier', 1),
-             (3, 'Gone', 'gone', 'hash', 'cashier', 0),
-             (4, 'Must Change', 'must-change', 'hash', 'cashier', 1)",
+            "INSERT INTO users (id, name, username, password_hash, role, is_active, must_change_password) VALUES
+             (1, 'Admin', 'admin', 'hash', 'admin', 1, 0),
+             (2, 'Cashier', 'cashier', 'hash', 'cashier', 1, 0),
+             (3, 'Gone', 'gone', 'hash', 'cashier', 0, 0),
+             (4, 'Must Change', 'must-change', 'hash', 'cashier', 1, 1)",
         )
         .execute(&pool)
         .await?;
