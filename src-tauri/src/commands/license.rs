@@ -258,13 +258,34 @@ async fn get_or_create_installation_id(pool: &DbPool) -> Result<String, AppError
     let existing: Option<String> = sqlx::query_scalar(
         "SELECT value FROM settings WHERE key='license_installation_id'"
     ).fetch_optional(pool).await?;
-    if let Some(value) = existing.filter(|value| is_uuid(value)) {
+    if let Some(value) = existing.as_deref().filter(|value| is_uuid(value)) {
         return Ok(value.to_ascii_lowercase());
     }
-    let installation_id = generate_installation_id();
-    sqlx::query("INSERT OR REPLACE INTO settings(key,value,updated_at) VALUES('license_installation_id',?,datetime('now'))")
-        .bind(&installation_id).execute(pool).await?;
-    Ok(installation_id)
+
+    let candidate = generate_installation_id();
+    if let Some(previous) = existing {
+        // Compare-and-set prevents two simultaneous login-screen requests from
+        // replacing one another's newly created installation identity.
+        sqlx::query(
+            "UPDATE settings SET value=?,updated_at=datetime('now')
+             WHERE key='license_installation_id' AND value=?"
+        ).bind(&candidate).bind(previous).execute(pool).await?;
+    } else {
+        sqlx::query(
+            "INSERT OR IGNORE INTO settings(key,value,updated_at)
+             VALUES('license_installation_id',?,datetime('now'))"
+        ).bind(&candidate).execute(pool).await?;
+    }
+
+    let final_value: Option<String> = sqlx::query_scalar(
+        "SELECT value FROM settings WHERE key='license_installation_id'"
+    ).fetch_optional(pool).await?;
+    final_value.filter(|value| is_uuid(value)).map(|value| value.to_ascii_lowercase())
+        .ok_or_else(|| AppError::new(
+            "LICENSE_INSTALLATION_ID_ERROR",
+            "تعذر تثبيت معرّف هذا التثبيت داخل قاعدة البيانات المحلية.",
+            "Unable to persist the local installation identifier.",
+        ))
 }
 
 #[tauri::command]
