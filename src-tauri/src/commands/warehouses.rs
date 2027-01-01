@@ -287,3 +287,264 @@ pub async fn list_stock_transfers(
     .await
     .map_err(Into::into)
 }
+
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct StockCountSummary {
+    pub id: i64,
+    pub count_no: String,
+    pub warehouse_id: i64,
+    pub warehouse_name: String,
+    pub status: String,
+    pub notes: Option<String>,
+    pub created_at: String,
+    pub line_count: i64,
+    pub counted_line_count: i64,
+}
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct StockCountLine {
+    pub id: i64,
+    pub count_id: i64,
+    pub item_id: i64,
+    pub item_name_ar: String,
+    pub barcode: Option<String>,
+    pub expected_quantity: i64,
+    pub counted_quantity: Option<i64>,
+    pub difference: Option<i64>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateStockCountPayload {
+    pub warehouse_id: i64,
+    pub notes: Option<String>,
+}
+
+#[tauri::command]
+pub async fn create_stock_count(
+    pool: State<'_, DbPool>,
+    sessions: State<'_, SessionStore>,
+    token: Option<String>,
+    payload: CreateStockCountPayload,
+) -> Result<i64, AppError> {
+    let user = guard::require_role(&sessions, &pool, token, guard::ADMIN_OR_CASHIER).await?;
+    let mut tx = pool.begin().await?;
+
+    let warehouse_active: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM warehouses WHERE id=? AND is_active=1",
+    )
+    .bind(payload.warehouse_id)
+    .fetch_one(&mut *tx)
+    .await?;
+    if warehouse_active == 0 {
+        return Err(AppError::not_found("المخزن"));
+    }
+
+    let count_number: i64 = sqlx::query_scalar(
+        "SELECT COALESCE(MAX(id),0)+1 FROM stock_count_sessions",
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    let count_no = format!("CNT-{:06}", count_number);
+    let result = sqlx::query(
+        "INSERT INTO stock_count_sessions(count_no,warehouse_id,status,notes,created_by)
+         VALUES(?,?,'draft',?,?)",
+    )
+    .bind(count_no)
+    .bind(payload.warehouse_id)
+    .bind(payload.notes.as_deref().map(str::trim).filter(|v| !v.is_empty()))
+    .bind(user.id)
+    .execute(&mut *tx)
+    .await?;
+    let count_id = result.last_insert_rowid();
+
+    sqlx::query(
+        "INSERT INTO stock_count_lines(count_id,item_id,expected_quantity)
+         SELECT ?,i.id,COALESCE(ws.quantity,0)
+         FROM items i
+         LEFT JOIN warehouse_stock ws ON ws.item_id=i.id AND ws.warehouse_id=?
+         WHERE i.is_active=1",
+    )
+    .bind(count_id)
+    .bind(payload.warehouse_id)
+    .execute(&mut *tx)
+    .await?;
+
+    tx.commit().await?;
+    Ok(count_id)
+}
+
+#[tauri::command]
+pub async fn list_stock_counts(
+    pool: State<'_, DbPool>,
+    sessions: State<'_, SessionStore>,
+    token: Option<String>,
+) -> Result<Vec<StockCountSummary>, AppError> {
+    guard::require_role(&sessions, &pool, token, guard::ADMIN_OR_CASHIER).await?;
+    sqlx::query_as::<_, StockCountSummary>(
+        "SELECT sc.id,sc.count_no,sc.warehouse_id,w.name_ar AS warehouse_name,
+                sc.status,sc.notes,sc.created_at,
+                COUNT(scl.id) AS line_count,
+                SUM(CASE WHEN scl.counted_quantity IS NOT NULL THEN 1 ELSE 0 END) AS counted_line_count
+         FROM stock_count_sessions sc
+         JOIN warehouses w ON w.id=sc.warehouse_id
+         LEFT JOIN stock_count_lines scl ON scl.count_id=sc.id
+         GROUP BY sc.id
+         ORDER BY sc.id DESC LIMIT 100",
+    )
+    .fetch_all(&*pool)
+    .await
+    .map_err(Into::into)
+}
+
+#[tauri::command]
+pub async fn get_stock_count_lines(
+    pool: State<'_, DbPool>,
+    sessions: State<'_, SessionStore>,
+    token: Option<String>,
+    count_id: i64,
+) -> Result<Vec<StockCountLine>, AppError> {
+    guard::require_role(&sessions, &pool, token, guard::ADMIN_OR_CASHIER).await?;
+    sqlx::query_as::<_, StockCountLine>(
+        "SELECT scl.id,scl.count_id,scl.item_id,i.name_ar AS item_name_ar,i.barcode,
+                scl.expected_quantity,scl.counted_quantity,scl.difference
+         FROM stock_count_lines scl
+         JOIN items i ON i.id=scl.item_id
+         WHERE scl.count_id=?
+         ORDER BY i.name_ar ASC",
+    )
+    .bind(count_id)
+    .fetch_all(&*pool)
+    .await
+    .map_err(Into::into)
+}
+
+#[tauri::command]
+pub async fn set_stock_count_quantity(
+    pool: State<'_, DbPool>,
+    sessions: State<'_, SessionStore>,
+    token: Option<String>,
+    line_id: i64,
+    counted_quantity: i64,
+) -> Result<bool, AppError> {
+    guard::require_role(&sessions, &pool, token, guard::ADMIN_OR_CASHIER).await?;
+    if counted_quantity < 0 {
+        return Err(AppError::validation("الكمية الفعلية لا يمكن أن تكون سالبة"));
+    }
+
+    let mut tx = pool.begin().await?;
+    let line: Option<(i64, i64, String)> = sqlx::query_as(
+        "SELECT scl.count_id,scl.expected_quantity,sc.status
+         FROM stock_count_lines scl
+         JOIN stock_count_sessions sc ON sc.id=scl.count_id
+         WHERE scl.id=?",
+    )
+    .bind(line_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some((count_id, expected, status)) = line else {
+        return Err(AppError::not_found("سطر الجرد"));
+    };
+    if !matches!(status.as_str(), "draft" | "counted") {
+        return Err(AppError::validation("جلسة الجرد مغلقة ولا تقبل تعديلات"));
+    }
+
+    sqlx::query(
+        "UPDATE stock_count_lines SET counted_quantity=?,difference=? WHERE id=?",
+    )
+    .bind(counted_quantity)
+    .bind(counted_quantity - expected)
+    .bind(line_id)
+    .execute(&mut *tx)
+    .await?;
+
+    let remaining: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM stock_count_lines WHERE count_id=? AND counted_quantity IS NULL",
+    )
+    .bind(count_id)
+    .fetch_one(&mut *tx)
+    .await?;
+    let new_status = if remaining == 0 { "counted" } else { "draft" };
+    sqlx::query("UPDATE stock_count_sessions SET status=? WHERE id=?")
+        .bind(new_status)
+        .bind(count_id)
+        .execute(&mut *tx)
+        .await?;
+
+    tx.commit().await?;
+    Ok(true)
+}
+
+#[tauri::command]
+pub async fn post_stock_count(
+    pool: State<'_, DbPool>,
+    sessions: State<'_, SessionStore>,
+    token: Option<String>,
+    count_id: i64,
+) -> Result<bool, AppError> {
+    let _user = guard::require_role(&sessions, &pool, token, guard::ADMIN_ONLY).await?;
+    let mut tx = pool.begin().await?;
+
+    let count: Option<(i64, String)> = sqlx::query_as(
+        "SELECT warehouse_id,status FROM stock_count_sessions WHERE id=?",
+    )
+    .bind(count_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some((warehouse_id, status)) = count else {
+        return Err(AppError::not_found("جلسة الجرد"));
+    };
+    if !matches!(status.as_str(), "draft" | "counted") {
+        return Err(AppError::validation("جلسة الجرد ليست قابلة للترحيل"));
+    }
+
+    let incomplete: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM stock_count_lines WHERE count_id=? AND counted_quantity IS NULL",
+    )
+    .bind(count_id)
+    .fetch_one(&mut *tx)
+    .await?;
+    if incomplete > 0 {
+        return Err(AppError::validation("أكمل تسجيل الكميات الفعلية لكل الأصناف أولًا"));
+    }
+
+    let lines = sqlx::query_as::<_, (i64, i64)>(
+        "SELECT item_id,difference FROM stock_count_lines
+         WHERE count_id=? AND COALESCE(difference,0) <> 0",
+    )
+    .bind(count_id)
+    .fetch_all(&mut *tx)
+    .await?;
+
+    for (item_id, delta) in lines {
+        sqlx::query(
+            "UPDATE items SET current_stock=current_stock+?,updated_at=datetime('now') WHERE id=?",
+        )
+        .bind(delta)
+        .bind(item_id)
+        .execute(&mut *tx)
+        .await?;
+
+        sqlx::query(
+            "INSERT INTO stock_movements(item_id,delta,movement_type,reference_id,reference_type,notes,warehouse_id)
+             VALUES(?,?,'adjustment',?,'stock_count','تسوية جرد مرحّلة',?)",
+        )
+        .bind(item_id)
+        .bind(delta)
+        .bind(count_id)
+        .bind(warehouse_id)
+        .execute(&mut *tx)
+        .await?;
+    }
+
+    sqlx::query(
+        "UPDATE stock_count_sessions SET status='posted',posted_at=datetime('now') WHERE id=?",
+    )
+    .bind(count_id)
+    .execute(&mut *tx)
+    .await?;
+
+    tx.commit().await?;
+    Ok(true)
+}
