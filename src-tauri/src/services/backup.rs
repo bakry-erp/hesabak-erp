@@ -48,6 +48,14 @@ impl BackupService {
         self.backup_dir.read().unwrap_or_else(|poisoned| poisoned.into_inner()).clone()
     }
 
+    pub fn remember_backup_directory(&self, path: PathBuf) -> Result<(), AppError> {
+        if !path.is_absolute() {
+            return Err(AppError::new("INVALID_BACKUP_DIRECTORY", "مسار النسخ الاحتياطي يجب أن يكون مسارًا كاملاً", "Backup directory must be an absolute path"));
+        }
+        *self.backup_dir.write().unwrap_or_else(|poisoned| poisoned.into_inner()) = path;
+        Ok(())
+    }
+
     pub fn set_backup_directory(&self, path: PathBuf) -> Result<(), AppError> {
         if !path.is_absolute() {
             return Err(AppError::new("INVALID_BACKUP_DIRECTORY", "مسار النسخ الاحتياطي يجب أن يكون مسارًا كاملاً", "Backup directory must be an absolute path"));
