@@ -73,7 +73,7 @@ export function Sidebar() {
     <aside className="fixed inset-y-0 right-0 z-20 flex w-[240px] flex-col border-l border-sidebar-border bg-sidebar text-sidebar-foreground">
       <div className="border-b border-sidebar-border px-6 py-6">
         <h1 className="text-xl font-semibold tracking-tight">
-          نظام نقطة البيع
+          حسابك ERP
         </h1>
         {user ? (
           <p className="mt-2 text-xs text-sidebar-foreground/70">
