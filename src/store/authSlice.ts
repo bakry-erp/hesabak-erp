@@ -29,7 +29,7 @@ const featurePermissions: Record<string, Role[]> = {
   inventory: ["admin", "cashier"],
 };
 
-const TOKEN_STORAGE_KEY = "safqah.auth.token";
+const TOKEN_STORAGE_KEY = "hesabak.auth.token";
 
 function readStoredToken(): string | null {
   try {
