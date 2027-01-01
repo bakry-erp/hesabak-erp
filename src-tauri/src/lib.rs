@@ -59,6 +59,7 @@ use commands::{
     suppliers::{create_supplier, delete_supplier, get_supplier, list_suppliers, update_supplier},
     settings::{
         get_db_file_size,
+        get_public_branding,
         get_setting,
         get_settings,
         update_settings,
@@ -218,6 +219,7 @@ pub fn run() {
             import_items_csv,
             import_suppliers_csv,
             get_settings,
+            get_public_branding,
             update_settings,
             get_setting,
             vacuum_database,
