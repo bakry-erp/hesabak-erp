@@ -213,7 +213,7 @@ pub async fn create_chart_account(
     .bind(payload.name_en.as_deref().map(str::trim).filter(|s| !s.is_empty()))
     .bind(payload.account_type)
     .bind(payload.parent_id)
-    .bind(i64::from(payload.is_control.unwrap_or(false)))
+    .bind(if payload.is_control.unwrap_or(false) { 1_i64 } else { 0_i64 })
     .execute(&*pool)
     .await?;
 
