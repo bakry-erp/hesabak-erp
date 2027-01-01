@@ -47,7 +47,7 @@ import { type SettingsValues, useSettings } from "../useSettings";
 function AdminSettingsPage() {
   const canAccessUsers = useAuthStore((state) => state.canAccess("users"));
   const [activeTab, setActiveTab] = useState<TabId>("shop");
-  const { settings, setSettings, isLoading, isSaving, saveSettings } =
+  const { settings, setSettings, isLoading, isReady, isSaving, saveSettings } =
     useSettings();
 
   const availableTabs = useMemo<TabId[]>(() => {
@@ -60,8 +60,10 @@ function AdminSettingsPage() {
   }, [canAccessUsers]);
 
   useEffect(() => {
-    applyUiTheme(settings.theme);
-  }, [settings.theme]);
+    // Do not apply the in-memory defaults while SQLite settings are still loading.
+    // The cached theme is already applied by App during startup.
+    if (isReady) applyUiTheme(settings.theme);
+  }, [settings.theme, isReady]);
 
   useEffect(() => {
     if (!availableTabs.includes(activeTab)) {
