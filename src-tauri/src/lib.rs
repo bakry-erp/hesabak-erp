@@ -19,7 +19,7 @@ use commands::{
         set_stock_count_quantity, post_stock_count,
     },
     auth::{
-        change_own_password, create_user, deactivate_user, get_current_user, list_users, login, logout, update_user,
+        change_own_password, create_user, deactivate_user, get_current_user, list_login_users, list_users, login, logout, update_user,
         SessionStore,
     },
     customers::{create_customer, delete_customer, get_customer, list_customers, update_customer},
@@ -31,6 +31,7 @@ use commands::{
     force_error, ping,
     inventory::get_item_movements,
     inventory::adjust_stock,
+    license::{activate_local_license, get_local_license_device_info, get_local_license_status},
     items::{
         create_category, create_item, delete_category, delete_item, get_item_by_barcode,
         list_categories, list_items, update_item,
@@ -148,6 +149,10 @@ pub fn run() {
             get_db_info,
             get_local_runtime_info,
             login,
+            list_login_users,
+            get_local_license_device_info,
+            get_local_license_status,
+            activate_local_license,
             logout,
             list_branches,
             create_branch,
