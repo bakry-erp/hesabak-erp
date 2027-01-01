@@ -26,6 +26,29 @@ type StockRow = {
   min_stock: number;
 };
 
+type StockCount = {
+  id: number;
+  count_no: string;
+  warehouse_id: number;
+  warehouse_name: string;
+  status: string;
+  notes: string | null;
+  created_at: string;
+  line_count: number;
+  counted_line_count: number;
+};
+
+type StockCountLine = {
+  id: number;
+  count_id: number;
+  item_id: number;
+  item_name_ar: string;
+  barcode: string | null;
+  expected_quantity: number;
+  counted_quantity: number | null;
+  difference: number | null;
+};
+
 type Transfer = {
   id: number;
   transfer_no: string;
@@ -50,6 +73,8 @@ export default function WarehousesPage() {
   const [newWarehouse, setNewWarehouse] = useState({ code: "", nameAr: "", address: "" });
   const [search, setSearch] = useState("");
   const [filterWarehouseId, setFilterWarehouseId] = useState("");
+  const [countWarehouseId, setCountWarehouseId] = useState("");
+  const [selectedCountId, setSelectedCountId] = useState("");
   const [transfer, setTransfer] = useState({
     fromWarehouseId: "",
     toWarehouseId: "",
@@ -75,6 +100,15 @@ export default function WarehousesPage() {
     queryKey: ["stock-transfers"],
     queryFn: () => invoke<Transfer[]>("list_stock_transfers"),
   });
+  const countsQuery = useQuery({
+    queryKey: ["stock-counts"],
+    queryFn: () => invoke<StockCount[]>("list_stock_counts"),
+  });
+  const countLinesQuery = useQuery({
+    queryKey: ["stock-count-lines", selectedCountId],
+    enabled: Boolean(selectedCountId),
+    queryFn: () => invoke<StockCountLine[]>("get_stock_count_lines", { countId: Number(selectedCountId) }),
+  });
 
   const transferStockQuery = useQuery({
     queryKey: ["warehouse-transfer-stock", transfer.fromWarehouseId],
@@ -90,6 +124,9 @@ export default function WarehousesPage() {
   const stock = stockQuery.data ?? [];
   const transferStock = transferStockQuery.data ?? [];
   const transfers = transfersQuery.data ?? [];
+  const counts = countsQuery.data ?? [];
+  const countLines = countLinesQuery.data ?? [];
+  const selectedCount = counts.find((count) => String(count.id) === selectedCountId);
   const selectedStockItem = useMemo(
     () => transferStock.find((row) => row.item_id === Number(transfer.itemId)),
     [transferStock, transfer.itemId],
@@ -100,6 +137,8 @@ export default function WarehousesPage() {
       client.invalidateQueries({ queryKey: ["warehouses"] }),
       client.invalidateQueries({ queryKey: ["warehouse-stock"] }),
       client.invalidateQueries({ queryKey: ["stock-transfers"] }),
+      client.invalidateQueries({ queryKey: ["stock-counts"] }),
+      client.invalidateQueries({ queryKey: ["stock-count-lines"] }),
     ]);
   };
 
@@ -115,6 +154,32 @@ export default function WarehousesPage() {
       }),
     onSuccess: async () => {
       setNewWarehouse({ code: "", nameAr: "", address: "" });
+      await invalidate();
+    },
+  });
+
+  const createCount = useMutation({
+    mutationFn: () =>
+      invoke<number>("create_stock_count", {
+        payload: { warehouseId: Number(countWarehouseId), notes: "جلسة جرد دورية" },
+      }),
+    onSuccess: async (countId) => {
+      setSelectedCountId(String(countId));
+      await invalidate();
+    },
+  });
+
+  const setCountQuantity = useMutation({
+    mutationFn: (input: { lineId: number; countedQuantity: number }) =>
+      invoke<boolean>("set_stock_count_quantity", input),
+    onSuccess: async () => {
+      await invalidate();
+    },
+  });
+
+  const postCount = useMutation({
+    mutationFn: (countId: number) => invoke<boolean>("post_stock_count", { countId }),
+    onSuccess: async () => {
       await invalidate();
     },
   });
@@ -274,6 +339,85 @@ export default function WarehousesPage() {
           </table>
           {transfers.length === 0 ? <p className="p-6 text-center text-sm text-muted-foreground">لا توجد تحويلات مسجلة.</p> : null}
         </div>
+      </SectionCard>
+
+      <SectionCard title="الجرد الفعلي للمخازن">
+        <div className="grid gap-3 md:grid-cols-[minmax(180px,1fr)_auto]">
+          <select className={field} value={countWarehouseId} onChange={(event) => setCountWarehouseId(event.target.value)}>
+            <option value="">اختر مخزنًا لبدء الجرد</option>
+            {warehouses.map((warehouse) => <option key={warehouse.id} value={warehouse.id}>{warehouse.name_ar}</option>)}
+          </select>
+          <button type="button" className={action} disabled={!countWarehouseId || createCount.isPending} onClick={() => createCount.mutate()}>
+            {createCount.isPending ? "جارٍ إنشاء الجرد..." : "بدء جلسة جرد جديدة"}
+          </button>
+        </div>
+        <div className="mt-4 flex flex-wrap gap-2">
+          {counts.map((count) => (
+            <button
+              key={count.id}
+              type="button"
+              onClick={() => setSelectedCountId(String(count.id))}
+              className={`rounded-lg border px-3 py-2 text-sm ${selectedCountId === String(count.id) ? "border-primary bg-primary/10" : "border-border"}`}
+            >
+              {count.count_no} · {count.warehouse_name} · {count.counted_line_count}/{count.line_count}
+            </button>
+          ))}
+          {counts.length === 0 ? <p className="text-sm text-muted-foreground">لا توجد جلسات جرد حتى الآن.</p> : null}
+        </div>
+        {selectedCount ? (
+          <div className="mt-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="font-semibold">{selectedCount.count_no} — {selectedCount.warehouse_name}</p>
+                <p className="text-xs text-muted-foreground">الحالة: {selectedCount.status === "posted" ? "تم الترحيل" : selectedCount.status === "counted" ? "اكتمل العد" : "قيد العد"}</p>
+              </div>
+              <button
+                type="button"
+                className={action}
+                disabled={selectedCount.status === "posted" || selectedCount.status !== "counted" || postCount.isPending}
+                onClick={() => postCount.mutate(selectedCount.id)}
+              >
+                {postCount.isPending ? "جارٍ ترحيل الجرد..." : "ترحيل فروق الجرد"}
+              </button>
+            </div>
+            <div className="overflow-auto">
+              <table className="w-full min-w-[620px] text-right text-sm">
+                <thead className="bg-muted text-muted-foreground">
+                  <tr><th className="p-2">الصنف</th><th className="p-2">الباركود</th><th className="p-2">الرصيد الدفتري</th><th className="p-2">الكمية الفعلية</th><th className="p-2">الفرق</th><th className="p-2">حفظ</th></tr>
+                </thead>
+                <tbody>
+                  {countLines.map((line) => (
+                    <tr key={line.id} className="border-b border-border">
+                      <td className="p-2">{line.item_name_ar}</td>
+                      <td className="p-2 font-mono">{line.barcode ?? "—"}</td>
+                      <td className="p-2 tabular-nums">{line.expected_quantity}</td>
+                      <td className="p-2">
+                        <input
+                          className={field}
+                          type="number"
+                          min="0"
+                          step="1"
+                          defaultValue={line.counted_quantity ?? ""}
+                          disabled={selectedCount.status === "posted"}
+                          aria-label={`الكمية الفعلية ${line.item_name_ar}`}
+                          onBlur={(event) => {
+                            const value = event.currentTarget.value.trim();
+                            if (value !== "" && Number.isInteger(Number(value)) && Number(value) >= 0 && Number(value) !== line.counted_quantity) {
+                              setCountQuantity.mutate({ lineId: line.id, countedQuantity: Number(value) });
+                            }
+                          }}
+                        />
+                      </td>
+                      <td className={`p-2 tabular-nums ${(line.difference ?? 0) === 0 ? "" : "font-semibold text-destructive"}`}>{line.difference ?? "—"}</td>
+                      <td className="p-2">{line.counted_quantity === null ? "لم يُعد بعد" : "تم الحفظ"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="text-xs text-muted-foreground">أدخل الكمية الفعلية لكل صنف ثم اخرج من الخانة لحفظها. لا تُعدّل الأرصدة إلا بعد ترحيل الجلسة المكتملة.</p>
+          </div>
+        ) : null}
       </SectionCard>
     </div>
   );
