@@ -95,15 +95,27 @@ async fn create_supplier_impl(
     .await?;
 
     let supplier_id = result.last_insert_rowid();
-    post_supplier_balance_change(
-        &mut tx,
-        "supplier_opening_balance",
-        supplier_id,
-        0,
-        opening_balance,
-        created_by,
-    )
-    .await?;
+    if opening_balance != 0 {
+        let adjustment = sqlx::query(
+            "INSERT INTO opening_balance_adjustments(entity_type,entity_id,old_balance_millieme,new_balance_millieme,created_by)
+             VALUES('supplier',?,0,?,?)",
+        )
+        .bind(supplier_id)
+        .bind(opening_balance)
+        .bind(created_by)
+        .execute(&mut *tx)
+        .await?;
+
+        post_supplier_balance_change(
+            &mut tx,
+            "supplier_opening_balance",
+            adjustment.last_insert_rowid(),
+            0,
+            opening_balance,
+            created_by,
+        )
+        .await?;
+    }
     tx.commit().await?;
 
     get_supplier_by_id(pool, supplier_id).await
@@ -481,7 +493,7 @@ mod tests {
         .bind(created.id)
         .fetch_one(&pool)
         .await?;
-        assert_eq!(opening_source_count, 1);
+        assert_eq!(opening_source_count, 2);
 
         let deleted = delete_supplier_impl(&pool, created.id).await?;
         assert!(deleted);
