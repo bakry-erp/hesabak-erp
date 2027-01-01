@@ -34,11 +34,12 @@ fn forbidden() -> AppError {
 /// database — frontend route guards are UX only, the backend is the
 /// authority. Stale tokens (deleted or deactivated users) are evicted
 /// from the session store on sight.
-pub async fn require_role(
+/// Resolve a valid active account without applying the first-login password gate.
+/// This is used only by login recovery actions such as changing the user's own password.
+pub async fn require_user(
     sessions: &SessionStore,
     pool: &DbPool,
     token: Option<String>,
-    allowed: &[&str],
 ) -> Result<User, AppError> {
     let token = token.ok_or_else(unauthenticated)?;
     let user_id = sessions.user_id_for(&token).ok_or_else(unauthenticated)?;
@@ -58,7 +59,26 @@ pub async fn require_role(
         return Err(unauthenticated());
     }
 
-    let user: User = user.into();
+    Ok(user.into())
+}
+
+/// Resolve an active account, require completion of its first-login password
+/// change, and enforce the role set for this command.
+pub async fn require_role(
+    sessions: &SessionStore,
+    pool: &DbPool,
+    token: Option<String>,
+    allowed: &[&str],
+) -> Result<User, AppError> {
+    let user = require_user(sessions, pool, token).await?;
+
+    if user.must_change_password == 1 {
+        return Err(AppError::new(
+            "PASSWORD_CHANGE_REQUIRED",
+            "يجب تغيير كلمة المرور الافتراضية قبل استخدام البرنامج",
+            "You must change the default password before using the application",
+        ));
+    }
 
     if !allowed.is_empty() && !allowed.iter().any(|role| *role == user.role) {
         return Err(forbidden());
