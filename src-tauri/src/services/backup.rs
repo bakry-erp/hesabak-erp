@@ -252,10 +252,18 @@ mod tests {
     fn prepare_service() -> (BackupService, PathBuf) {
         let data_home = unique_temp_root();
         fs::create_dir_all(&data_home).expect("temp data dir should be writable");
-        std::env::set_var("XDG_DATA_HOME", &data_home);
-
-        let service = BackupService::new();
-        let db_path = data_home.join("pos/pos.db");
+        // Construct explicit test paths instead of relying on XDG_DATA_HOME.
+        // On Windows, dirs::data_dir() resolves APPDATA and ignores XDG_DATA_HOME.
+        // Explicit paths also keep parallel tests isolated from process-wide env vars.
+        let app_dir = data_home.join("pos");
+        let backup_dir = app_dir.join("backups");
+        fs::create_dir_all(&backup_dir).expect("temp backup dir should be writable");
+        let db_path = app_dir.join("pos.db");
+        let service = BackupService {
+            db_path: db_path.clone(),
+            backup_dir,
+            max_backups: 7,
+        };
         (service, db_path)
     }
 
