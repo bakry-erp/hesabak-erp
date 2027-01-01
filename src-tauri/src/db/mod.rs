@@ -244,6 +244,47 @@ mod tests {
         assert_eq!(admin.1, 1);
     }
 
+    #[tokio::test]
+    async fn upgrades_untouched_legacy_admin_and_adds_role_accounts() {
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .expect("in-memory database should open");
+        sqlx::migrate!("./src/db/migrations")
+            .run(&pool)
+            .await
+            .expect("migrations should run");
+
+        let old_hash = hash_password("admin123").expect("legacy password should hash");
+        sqlx::query(
+            "INSERT INTO users (name, username, password_hash, role, is_active) VALUES ('المدير', 'admin', ?, 'admin', 1)",
+        )
+        .bind(old_hash)
+        .execute(&pool)
+        .await
+        .expect("legacy admin should be created");
+
+        ensure_default_users(&pool)
+            .await
+            .expect("legacy default credentials should be upgraded");
+
+        let (admin_hash, must_change): (String, i64) = sqlx::query_as(
+            "SELECT password_hash, must_change_password FROM users WHERE username = 'admin'",
+        )
+        .fetch_one(&pool)
+        .await
+        .expect("admin should remain available");
+        assert!(verify_password("123456", &admin_hash));
+        assert_eq!(must_change, 1);
+
+        let (user_count,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM users")
+            .fetch_one(&pool)
+            .await
+            .expect("seeded user count should be readable");
+        assert_eq!(user_count, 3);
+    }
+
     #[test]
     fn backup_database_files_preserves_data_instead_of_deleting() {
         let dir = std::env::temp_dir().join(format!(
