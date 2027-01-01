@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Loader2, Printer, Save } from "lucide-react";
+import { ChevronDown, ChevronUp, Loader2, Printer, Save } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -35,6 +35,7 @@ import { type SettingsValues, useSettings } from "../useSettings";
 function AdminSettingsPage() {
   const canAccessUsers = useAuthStore((state) => state.canAccess("users"));
   const [activeTab, setActiveTab] = useState<TabId>("shop");
+  const [showBusinessIconLibrary, setShowBusinessIconLibrary] = useState(false);
   const { settings, setSettings, isLoading, isReady, isSaving, saveSettings } =
     useSettings();
 
@@ -165,30 +166,54 @@ function AdminSettingsPage() {
             />
 
             <div className="space-y-3 md:col-span-2">
-              <div className="flex items-center justify-between gap-3">
-                <span className="block text-sm font-medium text-foreground">أيقونة المنشأة</span>
-                <span className="flex items-center gap-2 rounded-lg border bg-muted/40 px-3 py-2 text-sm">
-                  <BusinessIcon name={settings.shopIconName} />
-                  {businessIcons.find((entry) => entry.name === settings.shopIconName)?.label ?? "متجر"}
-                </span>
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/20 bg-muted/20 p-3">
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className="flex size-12 items-center justify-center rounded-xl border bg-card shadow-sm">
+                    <BusinessIcon name={settings.shopIconName} className="size-7" />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-sm font-semibold">أيقونة المنشأة</span>
+                    <span className="mt-1 block text-xs text-muted-foreground">
+                      {businessIcons.find((entry) => entry.name === settings.shopIconName)?.label ?? "متجر"}
+                    </span>
+                  </span>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  aria-expanded={showBusinessIconLibrary}
+                  onClick={() => setShowBusinessIconLibrary((current) => !current)}
+                >
+                  {showBusinessIconLibrary ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}
+                  {showBusinessIconLibrary ? "إخفاء الأيقونات" : "إظهار الأيقونات"}
+                </Button>
               </div>
-              <div className="grid grid-cols-4 gap-2 sm:grid-cols-6 md:grid-cols-8">
-                {businessIcons.map(({ name, label, icon: Icon }) => (
-                  <button
-                    key={name}
-                    type="button"
-                    title={label}
-                    aria-label={label}
-                    aria-pressed={settings.shopIconName === name}
-                    onClick={() => handleSettingChange("shopIconName", name)}
-                    className={`flex min-h-16 flex-col items-center justify-center gap-1 rounded-xl border p-2 text-xs transition-colors hover:bg-accent ${settings.shopIconName === name ? "border-primary bg-primary/10 text-primary" : "border-border bg-card"}`}
-                  >
-                    <Icon className="h-5 w-5" />
-                    <span>{label}</span>
-                  </button>
-                ))}
-              </div>
-              <p className="text-xs text-muted-foreground">مكتبة أيقونات مدمجة داخل البرنامج، اختر الرمز المناسب لنشاطك.</p>
+              {showBusinessIconLibrary ? (
+                <div className="grid grid-cols-4 gap-2 rounded-xl border bg-muted/10 p-3 sm:grid-cols-6 md:grid-cols-8">
+                  {businessIcons.map(({ name, label, icon: Icon }, index) => {
+                    const colors = ["#d59b25", "#2563eb", "#0d9488", "#7c3aed", "#ea580c", "#0891b2", "#16a34a", "#db2777", "#4f46e5", "#b45309", "#0284c7", "#65a30d"];
+                    const color = colors[index % colors.length];
+                    return (
+                      <button
+                        key={name}
+                        type="button"
+                        title={label}
+                        aria-label={label}
+                        aria-pressed={settings.shopIconName === name}
+                        onClick={() => handleSettingChange("shopIconName", name)}
+                        className={`flex min-h-16 flex-col items-center justify-center gap-1 rounded-xl border p-2 text-xs transition-colors hover:bg-accent ${settings.shopIconName === name ? "border-primary bg-primary/10 ring-2 ring-primary/20" : "border-border bg-card"}`}
+                      >
+                        <span className="flex size-9 items-center justify-center rounded-lg" style={{ color, backgroundColor: `${color}18` }}>
+                          <Icon className="size-5" />
+                        </span>
+                        <span>{label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : null}
+              <p className="text-xs text-muted-foreground">مكتبة أيقونات ملونة مدمجة داخل البرنامج. اضغط «إظهار الأيقونات» لفتحها، واضغط مرة أخرى لإخفائها.</p>
             </div>
             <label className="space-y-2 text-right md:col-span-2">
               <span className="block text-sm font-medium text-foreground">
@@ -202,8 +227,8 @@ function AdminSettingsPage() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent dir="rtl">
-                  <SelectItem value="light">الأبيض (Light)</SelectItem>
-                  <SelectItem value="dark">الداكن (Dark)</SelectItem>
+                  <SelectItem value="light">الأبيض مع الذهبي (White / Gold)</SelectItem>
+                  <SelectItem value="dark">الأسود الداكن (Dark)</SelectItem>
                   <SelectItem value="bluegold">الأزرق والذهبي (Blue / Gold)</SelectItem>
                 </SelectContent>
               </Select>
