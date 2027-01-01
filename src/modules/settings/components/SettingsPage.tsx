@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from "react";
-import { open } from "@tauri-apps/plugin-dialog";
 import {
   CircleGauge,
   Database,
@@ -7,7 +6,6 @@ import {
   Printer,
   ReceiptText,
   Save,
-  Upload,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -39,6 +37,7 @@ import {
 import type { TabId } from "@/modules/settings/types";
 import { formatBytes } from "@/modules/settings/utils";
 import { applyUiTheme } from "@/shared/utils/theme";
+import { BusinessIcon, businessIcons } from "@/shared/components/BusinessIcon";
 import UsersManagement from "@/modules/settings/users";
 import { PasswordChangeSection } from "@/modules/settings/PasswordChangeSection";
 import { useAuthStore } from "@/store/authSlice";
@@ -102,23 +101,6 @@ function AdminSettingsPage() {
     value: SettingsValues[K],
   ) => {
     setSettings((current) => ({ ...current, [key]: value }));
-  };
-
-  const handleLogoSelect = async () => {
-    const selectedPath = await open({
-      multiple: false,
-      directory: false,
-      filters: [
-        {
-          name: "Images",
-          extensions: ["png", "jpg", "jpeg", "webp", "gif", "bmp"],
-        },
-      ],
-    });
-
-    if (typeof selectedPath === "string") {
-      handleSettingChange("shopLogoPath", selectedPath);
-    }
   };
 
   const handlePrintTest = () => {
@@ -200,25 +182,31 @@ function AdminSettingsPage() {
               className="md:col-span-2"
             />
 
-            <div className="space-y-2 md:col-span-2">
-              <span className="block text-sm font-medium text-foreground">
-                شعار المحل
-              </span>
-              <div className="flex flex-col gap-3 rounded-xl border border-dashed border-border/80 bg-muted/30 p-4">
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => void handleLogoSelect()}
-                  >
-                    <Upload />
-                    اختيار صورة
-                  </Button>
-                  <span className="text-sm text-muted-foreground">
-                    {settings.shopLogoPath || "لم يتم اختيار ملف"}
-                  </span>
-                </div>
+            <div className="space-y-3 md:col-span-2">
+              <div className="flex items-center justify-between gap-3">
+                <span className="block text-sm font-medium text-foreground">أيقونة المنشأة</span>
+                <span className="flex items-center gap-2 rounded-lg border bg-muted/40 px-3 py-2 text-sm">
+                  <BusinessIcon name={settings.shopIconName} />
+                  {businessIcons.find((entry) => entry.name === settings.shopIconName)?.label ?? "متجر"}
+                </span>
               </div>
+              <div className="grid grid-cols-4 gap-2 sm:grid-cols-6 md:grid-cols-8">
+                {businessIcons.map(({ name, label, icon: Icon }) => (
+                  <button
+                    key={name}
+                    type="button"
+                    title={label}
+                    aria-label={label}
+                    aria-pressed={settings.shopIconName === name}
+                    onClick={() => handleSettingChange("shopIconName", name)}
+                    className={`flex min-h-16 flex-col items-center justify-center gap-1 rounded-xl border p-2 text-xs transition-colors hover:bg-accent ${settings.shopIconName === name ? "border-primary bg-primary/10 text-primary" : "border-border bg-card"}`}
+                  >
+                    <Icon className="h-5 w-5" />
+                    <span>{label}</span>
+                  </button>
+                ))}
+              </div>
+              <p className="text-xs text-muted-foreground">مكتبة أيقونات مدمجة داخل البرنامج، اختر الرمز المناسب لنشاطك.</p>
             </div>
             <label className="space-y-2 text-right md:col-span-2">
               <span className="block text-sm font-medium text-foreground">
