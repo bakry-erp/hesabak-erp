@@ -18,7 +18,7 @@ use commands::{
         set_stock_count_quantity, post_stock_count,
     },
     auth::{
-        create_user, deactivate_user, get_current_user, list_users, login, logout, update_user,
+        change_own_password, create_user, deactivate_user, get_current_user, list_users, login, logout, update_user,
         SessionStore,
     },
     customers::{create_customer, delete_customer, get_customer, list_customers, update_customer},
@@ -150,6 +150,7 @@ pub fn run() {
             list_journal_entries,
             get_trial_balance,
             get_current_user,
+            change_own_password,
             list_users,
             create_user,
             update_user,
