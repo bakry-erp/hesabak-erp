@@ -29,6 +29,9 @@ jobs:
       - name: Run tests
         run: npm test
 
+      - name: Verify local SQLite schema
+        run: python scripts/verify-local-schema.py
+
   rust:
     runs-on: ubuntu-22.04
 
