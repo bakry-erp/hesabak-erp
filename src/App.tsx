@@ -9,7 +9,6 @@ import { applyUiTheme } from "@/shared/utils/theme";
 function App() {
   const bootstrap = useAuthStore((state) => state.bootstrap);
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
-  const mustChangePassword = useAuthStore((state) => state.user?.must_change_password === 1);
 
   useEffect(() => {
     void bootstrap().catch(() => {
@@ -18,7 +17,7 @@ function App() {
   }, [bootstrap]);
 
   useEffect(() => {
-    if (!isAuthenticated || mustChangePassword) {
+    if (!isAuthenticated) {
       applyUiTheme("light");
       return;
     }
@@ -40,7 +39,7 @@ function App() {
     return () => {
       active = false;
     };
-  }, [isAuthenticated, mustChangePassword]);
+  }, [isAuthenticated]);
 
   return <RouterProvider router={router} />;
 }
