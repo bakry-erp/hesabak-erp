@@ -1,0 +1,356 @@
+use sqlx::{sqlite::Sqlite, Transaction};
+use crate::errors::AppError;
+
+#[derive(Clone, Copy, Debug)]
+pub struct PostingLine {
+    pub account_code: &'static str,
+    pub account_name: &'static str,
+    pub account_type: &'static str,
+    pub debit_millieme: i64,
+    pub credit_millieme: i64,
+}
+
+async fn ensure_account(
+    tx: &mut Transaction<'_, Sqlite>,
+    code: &str,
+    name_ar: &str,
+    account_type: &str,
+) -> Result<i64, AppError> {
+    sqlx::query(
+        "INSERT OR IGNORE INTO chart_of_accounts(code,name_ar,account_type,is_control)
+         VALUES(?,?,?,1)",
+    )
+    .bind(code)
+    .bind(name_ar)
+    .bind(account_type)
+    .execute(&mut **tx)
+    .await?;
+
+    sqlx::query_scalar("SELECT id FROM chart_of_accounts WHERE code=?")
+        .bind(code)
+        .fetch_one(&mut **tx)
+        .await
+        .map_err(Into::into)
+}
+
+async fn ensure_open_period(
+    tx: &mut Transaction<'_, Sqlite>,
+    entry_date: &str,
+) -> Result<i64, AppError> {
+    let date = entry_date.get(0..10).unwrap_or(entry_date);
+    let parsed = chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d")
+        .map_err(|_| AppError::validation("تاريخ الحركة غير صالح لإنشاء الفترة المالية"))?;
+
+    let existing: Option<(i64, String)> = sqlx::query_as(
+        "SELECT id,status FROM fiscal_periods
+         WHERE starts_on<=? AND ends_on>=?
+         ORDER BY starts_on DESC LIMIT 1",
+    )
+    .bind(date)
+    .bind(date)
+    .fetch_optional(&mut **tx)
+    .await?;
+
+    if let Some((id, status)) = existing {
+        if status != "open" {
+            return Err(AppError::validation("الفترة المالية مغلقة ولا تقبل ترحيل الحركة"));
+        }
+        return Ok(id);
+    }
+
+    let year = parsed.year();
+    let starts_on = format!("{year:04}-01-01");
+    let ends_on = format!("{year:04}-12-31");
+    let overlapping: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM fiscal_periods
+         WHERE starts_on<=? AND ends_on>=?",
+    )
+    .bind(&ends_on)
+    .bind(&starts_on)
+    .fetch_one(&mut **tx)
+    .await?;
+    if overlapping > 0 {
+        return Err(AppError::validation("تاريخ الحركة يقع خارج نطاق فترة مالية موجودة؛ راجع إعداد الفترات"));
+    }
+
+    let name = format!("السنة المالية {year}");
+    let result = sqlx::query(
+        "INSERT INTO fiscal_periods(name,starts_on,ends_on,status) VALUES(?,?,?,'open')",
+    )
+    .bind(name)
+    .bind(&starts_on)
+    .bind(&ends_on)
+    .execute(&mut **tx)
+    .await?;
+    Ok(result.last_insert_rowid())
+}
+
+pub async fn post_balanced_entry(
+    tx: &mut Transaction<'_, Sqlite>,
+    entry_date: &str,
+    description: &str,
+    source_type: &str,
+    source_id: i64,
+    created_by: Option<i64>,
+    lines: &[PostingLine],
+) -> Result<bool, AppError> {
+    if source_id <= 0 || source_type.trim().is_empty() {
+        return Err(AppError::validation("مرجع القيد المحاسبي غير صالح"));
+    }
+    let exists: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM journal_entries WHERE source_type=? AND source_id=?",
+    )
+    .bind(source_type)
+    .bind(source_id)
+    .fetch_one(&mut **tx)
+    .await?;
+    if exists > 0 {
+        return Ok(false);
+    }
+    if lines.len() < 2 {
+        return Err(AppError::validation("القيد المحاسبي يحتاج إلى سطرين على الأقل"));
+    }
+
+    let mut debit_total: i128 = 0;
+    let mut credit_total: i128 = 0;
+    for line in lines {
+        if line.debit_millieme < 0
+            || line.credit_millieme < 0
+            || (line.debit_millieme > 0) == (line.credit_millieme > 0)
+        {
+            return Err(AppError::validation("سطر القيد المحاسبي غير صالح"));
+        }
+        debit_total += i128::from(line.debit_millieme);
+        credit_total += i128::from(line.credit_millieme);
+    }
+    if debit_total <= 0 || debit_total != credit_total {
+        return Err(AppError::validation("القيد المحاسبي غير متوازن"));
+    }
+
+    let period_id = ensure_open_period(tx, entry_date).await?;
+    let next_number: i64 = sqlx::query_scalar(
+        "SELECT COALESCE(MAX(id),0)+1 FROM journal_entries",
+    )
+    .fetch_one(&mut **tx)
+    .await?;
+    let entry_no = format!("AUTO-{next_number:08}");
+
+    let result = sqlx::query(
+        "INSERT INTO journal_entries(entry_no,entry_date,description,source_type,source_id,period_id,status,created_by)
+         VALUES(?,?,?,?,?,?,'draft',?)",
+    )
+    .bind(entry_no)
+    .bind(&entry_date[..10.min(entry_date.len())])
+    .bind(description)
+    .bind(source_type)
+    .bind(source_id)
+    .bind(period_id)
+    .bind(created_by)
+    .execute(&mut **tx)
+    .await?;
+    let entry_id = result.last_insert_rowid();
+
+    for line in lines {
+        let account_id = ensure_account(
+            tx,
+            line.account_code,
+            line.account_name,
+            line.account_type,
+        )
+        .await?;
+        sqlx::query(
+            "INSERT INTO journal_lines(journal_entry_id,account_id,debit_millieme,credit_millieme)
+             VALUES(?,?,?,?)",
+        )
+        .bind(entry_id)
+        .bind(account_id)
+        .bind(line.debit_millieme)
+        .bind(line.credit_millieme)
+        .execute(&mut **tx)
+        .await?;
+    }
+
+    sqlx::query(
+        "UPDATE journal_entries SET status='posted',posted_at=datetime('now') WHERE id=?",
+    )
+    .bind(entry_id)
+    .execute(&mut **tx)
+    .await?;
+    Ok(true)
+}
+
+fn payment_account(method: &str) -> (&'static str, &'static str) {
+    match method {
+        "card" | "bank" | "transfer" => ("1210", "الحساب البنكي الرئيسي"),
+        "split" => ("1220", "متحصلات إلكترونية قيد التسوية"),
+        _ => ("1110", "الخزينة الرئيسية"),
+    }
+}
+
+pub async fn post_sale_invoice(
+    tx: &mut Transaction<'_, Sqlite>,
+    invoice_id: i64,
+    created_by: Option<i64>,
+) -> Result<(), AppError> {
+    let invoice: (String, i64, i64, i64, i64, i64, String, String) = sqlx::query_as(
+        "SELECT DATE(created_at),subtotal_millieme,discount_millieme,tax_millieme,
+                total_millieme,paid_millieme,payment_method,status
+         FROM invoices WHERE id=?",
+    )
+    .bind(invoice_id)
+    .fetch_one(&mut **tx)
+    .await?;
+    if invoice.7 == "cancelled" {
+        return Ok(());
+    }
+
+    let mut lines = Vec::new();
+    if invoice.5 > 0 {
+        let (cash_code, cash_name) = payment_account(if invoice.6 == "deferred" { "cash" } else { &invoice.6 });
+        lines.push(PostingLine {
+            account_code: cash_code,
+            account_name: cash_name,
+            account_type: "asset",
+            debit_millieme: invoice.5,
+            credit_millieme: 0,
+        });
+    }
+    let receivable = invoice.4 - invoice.5;
+    if receivable > 0 {
+        lines.push(PostingLine {
+            account_code: "1400",
+            account_name: "العملاء",
+            account_type: "asset",
+            debit_millieme: receivable,
+            credit_millieme: 0,
+        });
+    }
+    if invoice.2 > 0 {
+        lines.push(PostingLine {
+            account_code: "4200",
+            account_name: "مردودات وخصومات المبيعات",
+            account_type: "expense",
+            debit_millieme: invoice.2,
+            credit_millieme: 0,
+        });
+    }
+    let sales_gross = invoice.1;
+    if sales_gross > 0 {
+        lines.push(PostingLine {
+            account_code: "4100",
+            account_name: "إيرادات المبيعات",
+            account_type: "revenue",
+            debit_millieme: 0,
+            credit_millieme: sales_gross,
+        });
+    }
+    if invoice.3 > 0 {
+        lines.push(PostingLine {
+            account_code: "2200",
+            account_name: "ضريبة القيمة المضافة المستحقة",
+            account_type: "liability",
+            debit_millieme: 0,
+            credit_millieme: invoice.3,
+        });
+    }
+
+    post_balanced_entry(
+        tx,
+        &invoice.0,
+        "إثبات فاتورة مبيعات",
+        "sale_invoice",
+        invoice_id,
+        created_by,
+        &lines,
+    )
+    .await?;
+
+    let cogs: i64 = sqlx::query_scalar(
+        "SELECT COALESCE(SUM(qty*unit_cost_millieme),0) FROM invoice_items WHERE invoice_id=?",
+    )
+    .bind(invoice_id)
+    .fetch_one(&mut **tx)
+    .await?;
+    if cogs > 0 {
+        let cogs_lines = [
+            PostingLine {
+                account_code: "5000",
+                account_name: "تكلفة البضاعة المباعة",
+                account_type: "expense",
+                debit_millieme: cogs,
+                credit_millieme: 0,
+            },
+            PostingLine {
+                account_code: "1300",
+                account_name: "المخزون",
+                account_type: "asset",
+                debit_millieme: 0,
+                credit_millieme: cogs,
+            },
+        ];
+        post_balanced_entry(
+            tx,
+            &invoice.0,
+            "إثبات تكلفة البضاعة المباعة",
+            "sale_cogs",
+            invoice_id,
+            created_by,
+            &cogs_lines,
+        )
+        .await?;
+    }
+    Ok(())
+}
+
+pub async fn post_purchase_invoice(
+    tx: &mut Transaction<'_, Sqlite>,
+    purchase_id: i64,
+    created_by: Option<i64>,
+) -> Result<(), AppError> {
+    let invoice: (String, i64, i64, i64, i64, String) = sqlx::query_as(
+        "SELECT DATE(created_at),subtotal_millieme,discount_millieme,total_millieme,paid_millieme,payment_method
+         FROM purchase_invoices WHERE id=?",
+    )
+    .bind(purchase_id)
+    .fetch_one(&mut **tx)
+    .await?;
+
+    let mut lines = vec![PostingLine {
+        account_code: "1300",
+        account_name: "المخزون",
+        account_type: "asset",
+        debit_millieme: invoice.3,
+        credit_millieme: 0,
+    }];
+    if invoice.4 > 0 {
+        let (cash_code, cash_name) = payment_account(&invoice.5);
+        lines.push(PostingLine {
+            account_code: cash_code,
+            account_name: cash_name,
+            account_type: "asset",
+            debit_millieme: 0,
+            credit_millieme: invoice.4,
+        });
+    }
+    let payable = invoice.3 - invoice.4;
+    if payable > 0 {
+        lines.push(PostingLine {
+            account_code: "2100",
+            account_name: "الموردون",
+            account_type: "liability",
+            debit_millieme: 0,
+            credit_millieme: payable,
+        });
+    }
+    post_balanced_entry(
+        tx,
+        &invoice.0,
+        "إثبات فاتورة مشتريات",
+        "purchase_invoice",
+        purchase_id,
+        created_by,
+        &lines,
+    )
+    .await?;
+    Ok(())
+}
