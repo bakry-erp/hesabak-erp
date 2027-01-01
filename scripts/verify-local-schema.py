@@ -77,7 +77,7 @@ category_id = conn.execute("SELECT id FROM categories WHERE name_ar='اختبا�
 conn.execute("INSERT INTO items(name_ar,category_id,current_stock,min_stock) VALUES('صنف مخزن',?,10,1)", (category_id,))
 item_id = conn.execute("SELECT id FROM items WHERE name_ar='صنف مخزن'").fetchone()[0]
 main_warehouse = conn.execute("SELECT id FROM warehouses WHERE is_main=1").fetchone()[0]
-conn.execute("INSERT INTO warehouse_stock(warehouse_id,item_id,quantity) VALUES(?,?,10)", (main_warehouse,item_id))
+assert conn.execute("SELECT quantity FROM warehouse_stock WHERE warehouse_id=? AND item_id=?", (main_warehouse,item_id)).fetchone()[0] == 10
 conn.execute("INSERT INTO warehouses(code,name_ar,is_main,is_active) VALUES('WH2','المخزن الثاني',0,1)")
 second_warehouse = conn.execute("SELECT id FROM warehouses WHERE code='WH2'").fetchone()[0]
 conn.execute("INSERT INTO stock_movements(item_id,delta,movement_type,reference_type,warehouse_id) VALUES(?, -3,'adjustment','transfer_out',?)", (item_id,main_warehouse))
@@ -85,4 +85,4 @@ conn.execute("INSERT INTO stock_movements(item_id,delta,movement_type,reference_
 quantities = dict(conn.execute("SELECT warehouse_id,quantity FROM warehouse_stock WHERE item_id=?", (item_id,)).fetchall())
 assert quantities[main_warehouse] == 7 and quantities[second_warehouse] == 3
 assert sum(quantities.values()) == 10
-print(f"SQLite migration chain OK: {len(actual)} tables; historical costs, seeded chart of accounts, fiscal period guards, idempotency, balanced journal, audit guards and warehouse transfer integrity verified.")
+print(f"SQLite migration chain OK: {len(actual)} tables; historical costs, warehouse opening balances, seeded chart of accounts, fiscal period guards, idempotency, balanced journal, audit guards and warehouse transfer integrity verified.")
