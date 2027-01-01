@@ -6,6 +6,7 @@ pub struct User {
     pub role: String,
     pub is_active: i64,
     pub created_at: String,
+    pub must_change_password: i64,
 }
 
 #[derive(Debug, sqlx::FromRow)]
@@ -17,6 +18,7 @@ pub struct UserWithPassword {
     pub role: String,
     pub is_active: i64,
     pub created_at: String,
+    pub must_change_password: i64,
 }
 
 impl From<UserWithPassword> for User {
@@ -27,6 +29,7 @@ impl From<UserWithPassword> for User {
             username: value.username,
             role: value.role,
             is_active: value.is_active,
+            must_change_password: value.must_change_password,
             created_at: value.created_at,
         }
     }

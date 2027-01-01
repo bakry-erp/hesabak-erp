@@ -7,7 +7,7 @@ import { useAuthStore } from "@/store/authSlice";
 
 export function LoginPage() {
   const login = useAuthStore((state) => state.login);
-  const [username, setUsername] = useState("");
+  const [username, setUsername] = useState("admin");
   const [password, setPassword] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -95,6 +95,9 @@ export function LoginPage() {
           <Button className="w-full mt-2" type="submit" disabled={isSubmitting}>
             {isSubmitting ? "جاري التحقق..." : "تسجيل الدخول"}
           </Button>
+          <p className="text-center text-xs leading-6 text-muted-foreground">
+            كلمة المرور الافتراضية للحسابات الجديدة: 123456 — سيُطلب تغييرها عند أول دخول.
+          </p>
         </form>
       </div>
     </div>

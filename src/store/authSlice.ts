@@ -10,6 +10,7 @@ type User = {
   username: string;
   role: Role;
   is_active: number;
+  must_change_password: number;
   created_at: string;
 };
 
@@ -22,7 +23,7 @@ const featurePermissions: Record<string, Role[]> = {
   reports: ["admin", "accountant"],
   finance: ["admin", "accountant"],
   users: ["admin"],
-  settings: ["admin"],
+  settings: ["admin", "cashier", "accountant"],
   purchases: ["admin", "accountant"],
   pos: ["admin", "cashier", "accountant"],
   items: ["admin", "cashier"],
@@ -66,6 +67,7 @@ type AuthState = {
   isAuthenticated: boolean;
   bootstrap: () => Promise<void>;
   login: (username: string, password: string) => Promise<void>;
+  changeOwnPassword: (currentPassword: string, newPassword: string, confirmPassword: string) => Promise<void>;
   logout: () => void;
   hasRole: (role: Role) => boolean;
   canAccess: (feature: string) => boolean;
@@ -114,6 +116,18 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       token: response.token,
       isAuthenticated: true,
     });
+  },
+  async changeOwnPassword(currentPassword, newPassword, confirmPassword) {
+    const token = get().token;
+    if (!token) {
+      throw new Error("يجب تسجيل الدخول أولاً");
+    }
+    const user = await invoke<User>(
+      "change_own_password",
+      { token, currentPassword, newPassword, confirmPassword },
+      { toast: false },
+    );
+    set({ user });
   },
   logout() {
     const { token } = get();

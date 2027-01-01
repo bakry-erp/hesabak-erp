@@ -6,7 +6,7 @@ use std::{
 
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous};
 
-use crate::commands::auth::hash_password;
+use crate::commands::auth::{hash_password, verify_password};
 
 pub type DbPool = sqlx::SqlitePool;
 
@@ -119,33 +119,76 @@ async fn initialize_pool(path: &PathBuf) -> Result<DbPool, sqlx::Error> {
         .await?;
 
     sqlx::migrate!("./src/db/migrations").run(&pool).await?;
-    ensure_default_admin(&pool).await?;
+    ensure_default_users(&pool).await?;
 
     Ok(pool)
 }
 
-async fn ensure_default_admin(pool: &DbPool) -> Result<(), sqlx::Error> {
+async fn insert_default_user(
+    pool: &DbPool,
+    name: &str,
+    username: &str,
+    role: &str,
+) -> Result<(), sqlx::Error> {
+    let password_hash = hash_password("123456")
+        .map_err(|error| sqlx::Error::Io(io::Error::new(io::ErrorKind::Other, error.message_en)))?;
+
+    sqlx::query(
+        r#"
+        INSERT INTO users (name, username, password_hash, role, is_active, must_change_password)
+        VALUES (?, ?, ?, ?, 1, 1)
+        "#,
+    )
+    .bind(name)
+    .bind(username)
+    .bind(password_hash)
+    .bind(role)
+    .execute(pool)
+    .await?;
+
+    Ok(())
+}
+
+async fn ensure_default_users(pool: &DbPool) -> Result<(), sqlx::Error> {
     let (user_count,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM users")
         .fetch_one(pool)
         .await?;
 
     if user_count == 0 {
-        let password_hash = hash_password("admin123")
-            .map_err(|error| sqlx::Error::Io(io::Error::new(io::ErrorKind::Other, error.message_en)))?;
+        insert_default_user(pool, "المدير", "admin", "admin").await?;
+        insert_default_user(pool, "الكاشير", "cashier", "cashier").await?;
+        insert_default_user(pool, "المحاسب", "accountant", "accountant").await?;
+        println!("Default accounts created. Each account must change password after first sign-in.");
+        return Ok(());
+    }
 
-        sqlx::query(
-            r#"
-            INSERT INTO users (name, username, password_hash, role, is_active)
-            VALUES (?, ?, ?, 'admin', 1)
-            "#,
+    // Upgrade the original pre-release bootstrap account only when it still
+    // has its untouched generated password. Never overwrite a password that
+    // an owner has already changed.
+    if user_count == 1 {
+        let legacy_admin: Option<(i64, String)> = sqlx::query_as(
+            "SELECT id, password_hash FROM users WHERE username = 'admin' AND role = 'admin'",
         )
-        .bind("المدير")
-        .bind("admin")
-        .bind(password_hash)
-        .execute(pool)
+        .fetch_optional(pool)
         .await?;
 
-        println!("Default admin account created. Change its password after first sign-in.");
+        if let Some((admin_id, password_hash)) = legacy_admin {
+            if verify_password("admin123", &password_hash) {
+                let new_hash = hash_password("123456")
+                    .map_err(|error| sqlx::Error::Io(io::Error::new(io::ErrorKind::Other, error.message_en)))?;
+                sqlx::query(
+                    "UPDATE users SET password_hash = ?, must_change_password = 1 WHERE id = ?",
+                )
+                .bind(new_hash)
+                .bind(admin_id)
+                .execute(pool)
+                .await?;
+
+                insert_default_user(pool, "الكاشير", "cashier", "cashier").await?;
+                insert_default_user(pool, "المحاسب", "accountant", "accountant").await?;
+                println!("Legacy untouched bootstrap credentials upgraded to the new default accounts.");
+            }
+        }
     }
 
     Ok(())
@@ -184,6 +227,62 @@ mod tests {
 
         assert_eq!(journal_mode, "wal");
         assert!(path.exists(), "database file should exist at {:?}", path);
+
+        let (user_count,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM users")
+            .fetch_one(&pool)
+            .await
+            .expect("default users should be created");
+        assert_eq!(user_count, 3);
+
+        let admin: (String, i64) = sqlx::query_as(
+            "SELECT password_hash, must_change_password FROM users WHERE username = 'admin'",
+        )
+        .fetch_one(&pool)
+        .await
+        .expect("default admin should exist");
+        assert!(verify_password("123456", &admin.0));
+        assert_eq!(admin.1, 1);
+    }
+
+    #[tokio::test]
+    async fn upgrades_untouched_legacy_admin_and_adds_role_accounts() {
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .expect("in-memory database should open");
+        sqlx::migrate!("./src/db/migrations")
+            .run(&pool)
+            .await
+            .expect("migrations should run");
+
+        let old_hash = hash_password("admin123").expect("legacy password should hash");
+        sqlx::query(
+            "INSERT INTO users (name, username, password_hash, role, is_active) VALUES ('المدير', 'admin', ?, 'admin', 1)",
+        )
+        .bind(old_hash)
+        .execute(&pool)
+        .await
+        .expect("legacy admin should be created");
+
+        ensure_default_users(&pool)
+            .await
+            .expect("legacy default credentials should be upgraded");
+
+        let (admin_hash, must_change): (String, i64) = sqlx::query_as(
+            "SELECT password_hash, must_change_password FROM users WHERE username = 'admin'",
+        )
+        .fetch_one(&pool)
+        .await
+        .expect("admin should remain available");
+        assert!(verify_password("123456", &admin_hash));
+        assert_eq!(must_change, 1);
+
+        let (user_count,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM users")
+            .fetch_one(&pool)
+            .await
+            .expect("seeded user count should be readable");
+        assert_eq!(user_count, 3);
     }
 
     #[test]

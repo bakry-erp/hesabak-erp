@@ -34,11 +34,12 @@ fn forbidden() -> AppError {
 /// database — frontend route guards are UX only, the backend is the
 /// authority. Stale tokens (deleted or deactivated users) are evicted
 /// from the session store on sight.
-pub async fn require_role(
+/// Resolve a valid active account without applying the first-login password gate.
+/// This is used only by login recovery actions such as changing the user's own password.
+pub async fn require_user(
     sessions: &SessionStore,
     pool: &DbPool,
     token: Option<String>,
-    allowed: &[&str],
 ) -> Result<User, AppError> {
     let token = token.ok_or_else(unauthenticated)?;
     let user_id = sessions.user_id_for(&token).ok_or_else(unauthenticated)?;
@@ -58,7 +59,26 @@ pub async fn require_role(
         return Err(unauthenticated());
     }
 
-    let user: User = user.into();
+    Ok(user.into())
+}
+
+/// Resolve an active account, require completion of its first-login password
+/// change, and enforce the role set for this command.
+pub async fn require_role(
+    sessions: &SessionStore,
+    pool: &DbPool,
+    token: Option<String>,
+    allowed: &[&str],
+) -> Result<User, AppError> {
+    let user = require_user(sessions, pool, token).await?;
+
+    if user.must_change_password == 1 {
+        return Err(AppError::new(
+            "PASSWORD_CHANGE_REQUIRED",
+            "يجب تغيير كلمة المرور الافتراضية قبل استخدام البرنامج",
+            "You must change the default password before using the application",
+        ));
+    }
 
     if !allowed.is_empty() && !allowed.iter().any(|role| *role == user.role) {
         return Err(forbidden());
@@ -91,10 +111,11 @@ mod tests {
             })?;
 
         sqlx::query(
-            "INSERT INTO users (id, name, username, password_hash, role, is_active) VALUES
-             (1, 'Admin', 'admin', 'hash', 'admin', 1),
-             (2, 'Cashier', 'cashier', 'hash', 'cashier', 1),
-             (3, 'Gone', 'gone', 'hash', 'cashier', 0)",
+            "INSERT INTO users (id, name, username, password_hash, role, is_active, must_change_password) VALUES
+             (1, 'Admin', 'admin', 'hash', 'admin', 1, 0),
+             (2, 'Cashier', 'cashier', 'hash', 'cashier', 1, 0),
+             (3, 'Gone', 'gone', 'hash', 'cashier', 0, 0),
+             (4, 'Must Change', 'must-change', 'hash', 'cashier', 1, 1)",
         )
         .execute(&pool)
         .await?;
@@ -162,6 +183,23 @@ mod tests {
             .await
             .unwrap_err();
         assert_eq!(error.code, "FORBIDDEN");
+    }
+
+    #[tokio::test]
+    async fn blocks_default_password_accounts_until_password_is_changed() {
+        let pool = setup_pool().await.unwrap();
+        let store = store_with("tok-force", 4);
+
+        let error = require_role(&store, &pool, Some("tok-force".into()), ANY_ROLE)
+            .await
+            .unwrap_err();
+
+        assert_eq!(error.code, "PASSWORD_CHANGE_REQUIRED");
+
+        let user = require_user(&store, &pool, Some("tok-force".into()))
+            .await
+            .unwrap();
+        assert_eq!(user.must_change_password, 1);
     }
 
     #[tokio::test]

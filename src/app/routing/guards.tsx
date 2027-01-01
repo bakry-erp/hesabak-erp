@@ -3,6 +3,7 @@ import { Navigate } from "react-router-dom";
 import { toast } from "sonner";
 
 import { LoginPage } from "@/app/auth/LoginPage";
+import { PasswordChangeRequiredPage } from "@/app/auth/PasswordChangeRequiredPage";
 import { RouteFallback } from "@/app/routing/RouteFallback";
 import PosPage from "@/modules/pos";
 import { useAuthStore } from "@/store/authSlice";
@@ -10,9 +11,14 @@ import { type SessionState, useSessionStore } from "@/store/sessionSlice";
 
 export function RequireAuth({ children }: { children: ReactNode }) {
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
+  const user = useAuthStore((state) => state.user);
 
   if (!isAuthenticated) {
     return <LoginPage />;
+  }
+
+  if (user?.must_change_password === 1) {
+    return <PasswordChangeRequiredPage />;
   }
 
   return <>{children}</>;

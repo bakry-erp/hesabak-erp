@@ -51,6 +51,12 @@ const roleLabels: Record<Role, string> = {
   accountant: "محاسب",
 };
 
+const roleDescriptions: Record<Role, string> = {
+  admin: "صلاحية كاملة على جميع أقسام البرنامج، المستخدمين، الإعدادات والعمليات الإدارية.",
+  cashier: "نقطة البيع، الأصناف، المخزون والمخازن والتنبيهات، دون صلاحيات الإدارة والمالية.",
+  accountant: "المشتريات، المالية، المحاسبة العامة، التقارير، الأصول والرواتب والضرائب.",
+};
+
 const roleBadgeClasses: Record<Role, string> = {
   admin: "bg-violet-100 text-violet-800 hover:bg-violet-100",
   cashier: "bg-sky-100 text-sky-800 hover:bg-sky-100",
@@ -123,7 +129,7 @@ export default function UsersManagement() {
           إدارة المستخدمين
         </h1>
         <p className="mt-2 max-w-3xl text-sm text-muted-foreground">
-          أنشئ حسابات جديدة، عدل الأدوار، وعطّل المستخدمين غير النشطين من هنا.
+          أنشئ حسابات مستقلة لكل موظف، وحدد صلاحياته من خلال الدور: مدير أو كاشير أو محاسب. كلمة المرور التي يضعها المدير للمستخدم تكون مؤقتة ويُطلب من الموظف تغييرها عند أول دخول.
         </p>
       </div>
 
@@ -406,6 +412,9 @@ function UserFormDialog({
                   <SelectItem value="accountant">محاسب</SelectItem>
                 </SelectContent>
               </Select>
+              <p className="text-xs leading-6 text-muted-foreground">
+                {roleDescriptions[values.role]}
+              </p>
             </label>
           </div>
 

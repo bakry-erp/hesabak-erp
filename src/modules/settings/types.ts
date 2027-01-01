@@ -4,4 +4,5 @@ export type TabId =
   | "invoices"
   | "users"
   | "backup"
-  | "advanced";
+  | "advanced"
+  | "password";
