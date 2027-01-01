@@ -255,16 +255,17 @@ pub async fn post_sale_invoice(
         });
     }
 
-    post_balanced_entry(
-        tx,
-        &invoice.0,
-        "إثبات فاتورة مبيعات",
-        "sale_invoice",
-        invoice_id,
-        created_by,
-        &lines,
-    )
-    .await?;
+    if !lines.is_empty() {
+        post_balanced_entry(
+            tx,
+            &invoice.0,
+            "إثبات فاتورة مبيعات",
+            "sale_invoice",
+            invoice_id,
+            created_by,
+            &lines,
+        )
+        .await?;
     }
 
     let cogs: i64 = sqlx::query_scalar(
@@ -325,6 +326,10 @@ pub async fn post_purchase_invoice_as(
     .bind(purchase_id)
     .fetch_one(&mut **tx)
     .await?;
+
+    if invoice.3 <= 0 {
+        return Ok(());
+    }
 
     let mut lines = vec![PostingLine {
         account_code: "1300",
