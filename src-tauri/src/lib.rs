@@ -14,6 +14,8 @@ use commands::{
     },
     warehouses::{
         create_warehouse, list_warehouses, list_warehouse_stock, list_stock_transfers, transfer_stock,
+        create_stock_count, list_stock_counts, get_stock_count_lines,
+        set_stock_count_quantity, post_stock_count,
     },
     auth::{
         create_user, deactivate_user, get_current_user, list_users, login, logout, update_user,
@@ -134,6 +136,11 @@ pub fn run() {
             list_warehouse_stock,
             transfer_stock,
             list_stock_transfers,
+            create_stock_count,
+            list_stock_counts,
+            get_stock_count_lines,
+            set_stock_count_quantity,
+            post_stock_count,
             list_chart_accounts,
             create_chart_account,
             list_fiscal_periods,
