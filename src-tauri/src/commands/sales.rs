@@ -748,7 +748,7 @@ async fn create_return_impl(
     for item in &payload.items {
         let original: ReturnableInvoiceItem = sqlx::query_as(
             r#"
-            SELECT id, item_id, qty, unit_price_millieme, total_millieme
+            SELECT id, item_id, qty, unit_price_millieme, total_millieme, unit_cost_millieme
             FROM invoice_items
             WHERE id = ? AND item_id = ? AND invoice_id = ?
             "#,
