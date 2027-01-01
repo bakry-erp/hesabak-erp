@@ -54,12 +54,14 @@ use commands::{
         list_purchases, update_purchase_invoice,
     },
     backup::{get_backup_directory, import_json_backup, import_sqlite_backup, list_backups, restore_backup, set_backup_directory, trigger_backup},
+    notifications::{delete_notification, get_notification_preferences, get_unread_notification_count, list_notifications, mark_all_notifications_read, mark_notification_read, update_notification_preferences},
     sessions::{
         close_session, get_active_session, get_session_sales_total_millieme, open_session,
     },
     suppliers::{create_supplier, delete_supplier, get_supplier, list_suppliers, update_supplier},
     settings::{
         get_db_file_size,
+        get_local_runtime_info,
         get_public_branding,
         get_setting,
         get_settings,
@@ -144,6 +146,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             get_db_info,
+            get_local_runtime_info,
             login,
             logout,
             list_branches,
@@ -204,6 +207,13 @@ pub fn run() {
             set_backup_directory,
             import_json_backup,
             import_sqlite_backup,
+            list_notifications,
+            get_unread_notification_count,
+            mark_notification_read,
+            mark_all_notifications_read,
+            delete_notification,
+            get_notification_preferences,
+            update_notification_preferences,
             create_sale_invoice,
             create_return,
             list_invoices,
