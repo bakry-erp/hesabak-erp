@@ -452,6 +452,34 @@ async fn update_purchase_invoice_impl_as(
 
     // ── Reverse the old invoice's stock effects ──────────────────────────
     for old_item in &existing_items {
+        let original_movement_id: Option<i64> = sqlx::query_scalar(
+            "SELECT MIN(id) FROM stock_movements
+             WHERE reference_id=? AND reference_type='purchase' AND item_id=?",
+        )
+        .bind(payload.purchase_id)
+        .bind(old_item.item_id)
+        .fetch_one(&mut *tx)
+        .await?;
+
+        if let Some(original_movement_id) = original_movement_id {
+            let later_non_purchase_movements: i64 = sqlx::query_scalar(
+                "SELECT COUNT(*) FROM stock_movements
+                 WHERE item_id=? AND id>?
+                   AND NOT (movement_type='purchase' AND reference_type='purchase')
+                   AND NOT (movement_type='adjustment' AND reference_type='purchase_edit' AND reference_id=?)",
+            )
+            .bind(old_item.item_id)
+            .bind(original_movement_id)
+            .bind(payload.purchase_id)
+            .fetch_one(&mut *tx)
+            .await?;
+            if later_non_purchase_movements > 0 {
+                return Err(AppError::validation(
+                    "لا يمكن تعديل فاتورة الشراء بعد حدوث بيع أو مرتجع أو تحويل أو جرد لاحق للصنف؛ استخدم مستند تسوية موثق بدلًا من تغيير التاريخ",
+                ));
+            }
+        }
+
         let (stock_before, average_before): (i64, i64) = sqlx::query_as(
             "SELECT current_stock,average_cost_millieme FROM items WHERE id=?",
         )
