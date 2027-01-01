@@ -502,7 +502,7 @@ async fn report_financial_overview_impl(
           JOIN receivables_tree parent ON child.parent_id = parent.id
         ),
         payables_tree(id) AS (
-          SELECT id FROM chart_of_accounts WHERE code = '2100'
+          SELECT id FROM chart_of_accounts WHERE code IN ('2100', '2400')
           UNION ALL
           SELECT child.id
           FROM chart_of_accounts child
