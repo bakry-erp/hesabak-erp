@@ -1,5 +1,6 @@
 use std::time::Instant;
 
+use chrono::NaiveDate;
 use tauri::State;
 
 use crate::{commands::util::normalize_optional_string, db::DbPool, errors::AppError};
@@ -431,6 +432,351 @@ async fn report_profit_analysis_impl(
         net_profit_millieme,
         profit_margin_percent,
     })
+}
+
+
+#[derive(Debug, serde::Serialize, sqlx::FromRow)]
+pub struct FinancialOverviewReport {
+    pub gross_sales_revenue_millieme: i64,
+    pub sales_returns_discounts_millieme: i64,
+    pub net_sales_millieme: i64,
+    pub cost_of_goods_sold_millieme: i64,
+    pub gross_profit_millieme: i64,
+    pub other_income_millieme: i64,
+    pub other_expenses_millieme: i64,
+    pub net_profit_millieme: i64,
+    pub profit_margin_percent: f64,
+    pub receivables_millieme: i64,
+    pub payables_millieme: i64,
+    pub cash_and_bank_millieme: i64,
+    pub has_posted_entries: i64,
+}
+
+async fn report_financial_overview_impl(
+    pool: &DbPool,
+    date_from: String,
+    date_to: String,
+) -> Result<FinancialOverviewReport, AppError> {
+    let from = NaiveDate::parse_from_str(&date_from, "%Y-%m-%d")
+        .map_err(|_| AppError::validation("تاريخ بداية التقرير غير صالح"))?;
+    let to = NaiveDate::parse_from_str(&date_to, "%Y-%m-%d")
+        .map_err(|_| AppError::validation("تاريخ نهاية التقرير غير صالح"))?;
+    if from > to {
+        return Err(AppError::validation("تاريخ بداية التقرير يجب ألا يتجاوز تاريخ النهاية"));
+    }
+
+    // Profit and loss comes from posted double-entry journals. Customer receipts
+    // are balance-sheet movements, not revenue a second time; purchases remain
+    // inventory assets until sold and recognized through the COGS account.
+    sqlx::query_as::<_, FinancialOverviewReport>(
+        r#"
+        WITH RECURSIVE
+        sales_tree(id) AS (
+          SELECT id FROM chart_of_accounts WHERE code = '4000'
+          UNION ALL
+          SELECT child.id
+          FROM chart_of_accounts child
+          JOIN sales_tree parent ON child.parent_id = parent.id
+        ),
+        cogs_tree(id) AS (
+          SELECT id FROM chart_of_accounts WHERE code = '5000'
+          UNION ALL
+          SELECT child.id
+          FROM chart_of_accounts child
+          JOIN cogs_tree parent ON child.parent_id = parent.id
+        ),
+        receivables_tree(id) AS (
+          SELECT id FROM chart_of_accounts WHERE code = '1400'
+          UNION ALL
+          SELECT child.id
+          FROM chart_of_accounts child
+          JOIN receivables_tree parent ON child.parent_id = parent.id
+        ),
+        payables_tree(id) AS (
+          SELECT id FROM chart_of_accounts WHERE code = '2100'
+          UNION ALL
+          SELECT child.id
+          FROM chart_of_accounts child
+          JOIN payables_tree parent ON child.parent_id = parent.id
+        ),
+        cash_bank_tree(id) AS (
+          SELECT id FROM chart_of_accounts WHERE code IN ('1100', '1200')
+          UNION ALL
+          SELECT child.id
+          FROM chart_of_accounts child
+          JOIN cash_bank_tree parent ON child.parent_id = parent.id
+        ),
+        period_balances AS (
+          SELECT jl.account_id,
+                 SUM(jl.debit_millieme) AS debits,
+                 SUM(jl.credit_millieme) AS credits
+          FROM journal_lines jl
+          JOIN journal_entries je ON je.id = jl.journal_entry_id
+          WHERE je.status = 'posted'
+            AND je.entry_date >= ?
+            AND je.entry_date <= ?
+          GROUP BY jl.account_id
+        ),
+        closing_balances AS (
+          SELECT jl.account_id,
+                 SUM(jl.debit_millieme) AS debits,
+                 SUM(jl.credit_millieme) AS credits
+          FROM journal_lines jl
+          JOIN journal_entries je ON je.id = jl.journal_entry_id
+          WHERE je.status = 'posted'
+            AND je.entry_date <= ?
+          GROUP BY jl.account_id
+        ),
+        profit_components AS (
+          SELECT
+            COALESCE((
+              SELECT SUM(b.credits - b.debits)
+              FROM period_balances b
+              JOIN chart_of_accounts a ON a.id = b.account_id
+              WHERE a.account_type = 'revenue'
+                AND a.id IN (SELECT id FROM sales_tree)
+            ), 0) AS gross_sales_revenue_millieme,
+            COALESCE((
+              SELECT SUM(b.debits - b.credits)
+              FROM period_balances b
+              JOIN chart_of_accounts a ON a.id = b.account_id
+              WHERE a.account_type = 'expense'
+                AND a.id IN (SELECT id FROM sales_tree)
+            ), 0) AS sales_returns_discounts_millieme,
+            COALESCE((
+              SELECT SUM(b.debits - b.credits)
+              FROM period_balances b
+              JOIN chart_of_accounts a ON a.id = b.account_id
+              WHERE a.account_type = 'expense'
+                AND a.id IN (SELECT id FROM cogs_tree)
+            ), 0) AS cost_of_goods_sold_millieme,
+            COALESCE((
+              SELECT SUM(b.credits - b.debits)
+              FROM period_balances b
+              JOIN chart_of_accounts a ON a.id = b.account_id
+              WHERE a.account_type = 'revenue'
+                AND a.id NOT IN (SELECT id FROM sales_tree)
+            ), 0) AS other_income_millieme,
+            COALESCE((
+              SELECT SUM(b.debits - b.credits)
+              FROM period_balances b
+              JOIN chart_of_accounts a ON a.id = b.account_id
+              WHERE a.account_type = 'expense'
+                AND a.id NOT IN (SELECT id FROM sales_tree)
+                AND a.id NOT IN (SELECT id FROM cogs_tree)
+            ), 0) AS other_expenses_millieme
+        ),
+        balance_components AS (
+          SELECT
+            COALESCE((
+              SELECT SUM(b.debits - b.credits)
+              FROM closing_balances b
+              WHERE b.account_id IN (SELECT id FROM receivables_tree)
+            ), 0) AS receivables_millieme,
+            COALESCE((
+              SELECT SUM(b.credits - b.debits)
+              FROM closing_balances b
+              WHERE b.account_id IN (SELECT id FROM payables_tree)
+            ), 0) AS payables_millieme,
+            COALESCE((
+              SELECT SUM(b.debits - b.credits)
+              FROM closing_balances b
+              WHERE b.account_id IN (SELECT id FROM cash_bank_tree)
+            ), 0) AS cash_and_bank_millieme
+        )
+        SELECT
+          p.gross_sales_revenue_millieme,
+          p.sales_returns_discounts_millieme,
+          p.gross_sales_revenue_millieme - p.sales_returns_discounts_millieme
+            AS net_sales_millieme,
+          p.cost_of_goods_sold_millieme,
+          p.gross_sales_revenue_millieme
+            - p.sales_returns_discounts_millieme
+            - p.cost_of_goods_sold_millieme AS gross_profit_millieme,
+          p.other_income_millieme,
+          p.other_expenses_millieme,
+          p.gross_sales_revenue_millieme
+            - p.sales_returns_discounts_millieme
+            - p.cost_of_goods_sold_millieme
+            + p.other_income_millieme
+            - p.other_expenses_millieme AS net_profit_millieme,
+          CASE
+            WHEN p.gross_sales_revenue_millieme - p.sales_returns_discounts_millieme > 0
+            THEN (
+              (
+                p.gross_sales_revenue_millieme
+                - p.sales_returns_discounts_millieme
+                - p.cost_of_goods_sold_millieme
+                + p.other_income_millieme
+                - p.other_expenses_millieme
+              ) * 100.0
+              / (p.gross_sales_revenue_millieme - p.sales_returns_discounts_millieme)
+            )
+            ELSE 0.0
+          END AS profit_margin_percent,
+          b.receivables_millieme,
+          b.payables_millieme,
+          b.cash_and_bank_millieme,
+          CASE WHEN EXISTS (
+            SELECT 1 FROM journal_entries
+            WHERE status = 'posted' AND entry_date >= ? AND entry_date <= ?
+          ) THEN 1 ELSE 0 END AS has_posted_entries
+        FROM profit_components p
+        CROSS JOIN balance_components b
+        "#,
+    )
+    .bind(&date_from)
+    .bind(&date_to)
+    .bind(&date_to)
+    .bind(&date_from)
+    .bind(&date_to)
+    .fetch_one(pool)
+    .await
+    .map_err(Into::into)
+}
+
+#[tauri::command]
+pub async fn report_financial_overview(
+    pool: State<'_, DbPool>,
+    sessions: State<'_, SessionStore>,
+    token: Option<String>,
+    date_from: String,
+    date_to: String,
+) -> Result<FinancialOverviewReport, AppError> {
+    guard::require_role(&sessions, &pool, token, guard::ADMIN_OR_ACCOUNTANT).await?;
+
+    let start = Instant::now();
+    let result = report_financial_overview_impl(&pool, date_from, date_to).await;
+    log_slow_query("report_financial_overview", start);
+    result
+}
+
+#[cfg(test)]
+mod financial_overview_tests {
+    use super::*;
+    use sqlx::sqlite::SqlitePoolOptions;
+
+    async fn finance_test_pool() -> DbPool {
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .expect("SQLite test pool should open");
+
+        sqlx::query(
+            "CREATE TABLE chart_of_accounts (
+                id INTEGER PRIMARY KEY,
+                code TEXT NOT NULL,
+                account_type TEXT NOT NULL,
+                parent_id INTEGER
+             );
+             CREATE TABLE journal_entries (
+                id INTEGER PRIMARY KEY,
+                entry_date TEXT NOT NULL,
+                status TEXT NOT NULL
+             );
+             CREATE TABLE journal_lines (
+                id INTEGER PRIMARY KEY,
+                journal_entry_id INTEGER NOT NULL,
+                account_id INTEGER NOT NULL,
+                debit_millieme INTEGER NOT NULL DEFAULT 0,
+                credit_millieme INTEGER NOT NULL DEFAULT 0
+             );"
+        )
+        .execute(&pool)
+        .await
+        .expect("test schema should be created");
+
+        sqlx::query(
+            "INSERT INTO chart_of_accounts(id,code,account_type,parent_id) VALUES
+             (1,'4000','revenue',NULL),
+             (2,'4100','revenue',1),
+             (3,'4200','expense',1),
+             (4,'5000','expense',NULL),
+             (5,'6000','expense',NULL),
+             (6,'6100','expense',5),
+             (7,'4500','revenue',NULL),
+             (8,'1100','asset',NULL),
+             (9,'1110','asset',8),
+             (10,'1400','asset',NULL),
+             (11,'2100','liability',NULL),
+             (12,'1300','asset',NULL)"
+        )
+        .execute(&pool)
+        .await
+        .expect("test accounts should be seeded");
+
+        sqlx::query(
+            "INSERT INTO journal_entries(id,entry_date,status) VALUES
+             (1,'2027-01-05','posted'),
+             (2,'2027-01-06','posted'),
+             (3,'2027-01-07','posted'),
+             (4,'2027-01-08','posted'),
+             (5,'2027-01-09','posted'),
+             (6,'2027-01-10','posted'),
+             (7,'2026-12-31','posted'),
+             (8,'2027-01-11','draft')"
+        )
+        .execute(&pool)
+        .await
+        .expect("test entries should be seeded");
+
+        sqlx::query(
+            "INSERT INTO journal_lines(journal_entry_id,account_id,debit_millieme,credit_millieme) VALUES
+             (1,9,70000,0),(1,10,30000,0),(1,2,0,100000),
+             (2,3,10000,0),(2,9,0,10000),
+             (3,4,40000,0),(3,12,0,40000),
+             (4,9,5000,0),(4,7,0,5000),
+             (5,6,15000,0),(5,9,0,15000),
+             (6,12,8000,0),(6,11,0,8000),
+             (7,2,0,900000),
+             (8,2,0,700000)"
+        )
+        .execute(&pool)
+        .await
+        .expect("test journal lines should be seeded");
+
+        pool
+    }
+
+    #[tokio::test]
+    async fn financial_overview_uses_posted_ledger_and_separates_balance_sheet_values() {
+        let pool = finance_test_pool().await;
+        let report = report_financial_overview_impl(
+            &pool,
+            "2027-01-01".to_owned(),
+            "2027-01-31".to_owned(),
+        )
+        .await
+        .expect("financial overview should calculate");
+
+        assert_eq!(report.gross_sales_revenue_millieme, 100_000);
+        assert_eq!(report.sales_returns_discounts_millieme, 10_000);
+        assert_eq!(report.net_sales_millieme, 90_000);
+        assert_eq!(report.cost_of_goods_sold_millieme, 40_000);
+        assert_eq!(report.gross_profit_millieme, 50_000);
+        assert_eq!(report.other_income_millieme, 5_000);
+        assert_eq!(report.other_expenses_millieme, 15_000);
+        assert_eq!(report.net_profit_millieme, 40_000);
+        assert_eq!(report.receivables_millieme, 30_000);
+        assert_eq!(report.payables_millieme, 8_000);
+        assert_eq!(report.cash_and_bank_millieme, 60_000);
+        assert_eq!(report.has_posted_entries, 1);
+    }
+
+    #[tokio::test]
+    async fn financial_overview_rejects_reversed_periods() {
+        let pool = finance_test_pool().await;
+        let error = report_financial_overview_impl(
+            &pool,
+            "2027-02-01".to_owned(),
+            "2027-01-01".to_owned(),
+        )
+        .await
+        .expect_err("reversed period must be rejected");
+
+        assert_eq!(error.code, "VALIDATION_ERROR");
+    }
 }
 
 async fn report_payment_methods_impl(
