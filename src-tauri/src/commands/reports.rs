@@ -547,6 +547,14 @@ async fn report_financial_overview_impl(
                 AND a.id NOT IN (SELECT id FROM contra_sales_tree)
             ), 0) AS gross_sales_revenue_millieme,
             COALESCE((
+              SELECT SUM(ii.discount_millieme)
+              FROM invoice_items ii
+              JOIN invoices inv ON inv.id = ii.invoice_id
+              WHERE DATE(inv.created_at) >= ?
+                AND DATE(inv.created_at) <= ?
+                AND inv.status != 'cancelled'
+            ), 0) AS line_discounts_millieme,
+            COALESCE((
               SELECT SUM(b.debits - b.credits)
               FROM period_balances b
               JOIN chart_of_accounts a ON a.id = b.account_id
@@ -605,8 +613,10 @@ async fn report_financial_overview_impl(
             ), 0) AS inventory_retail_value_millieme
         )
         SELECT
-          p.gross_sales_revenue_millieme,
-          p.sales_returns_discounts_millieme,
+          p.gross_sales_revenue_millieme + p.line_discounts_millieme
+            AS gross_sales_revenue_millieme,
+          p.sales_returns_discounts_millieme + p.line_discounts_millieme
+            AS sales_returns_discounts_millieme,
           p.gross_sales_revenue_millieme - p.sales_returns_discounts_millieme
             AS net_sales_millieme,
           p.cost_of_goods_sold_millieme,
@@ -647,6 +657,8 @@ async fn report_financial_overview_impl(
         CROSS JOIN balance_components b
         "#,
     )
+    .bind(&date_from)
+    .bind(&date_to)
     .bind(&date_from)
     .bind(&date_to)
     .bind(&date_to)
