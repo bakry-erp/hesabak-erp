@@ -80,7 +80,7 @@ async fn create_expense_impl_as(
     .execute(&mut *tx)
     .await?;
     let expense_id = result.last_insert_rowid();
-    post_expense(&mut tx, expense_id, created_by).await?;
+    post_expense(&mut tx, expense_id, Some(created_by)).await?;
     tx.commit().await?;
 
     sqlx::query_as::<_, Expense>("SELECT * FROM expenses WHERE id = ?")
