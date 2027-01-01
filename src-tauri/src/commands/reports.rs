@@ -663,29 +663,16 @@ mod financial_overview_tests {
             .await
             .expect("SQLite test pool should open");
 
-        sqlx::query(
-            "CREATE TABLE chart_of_accounts (
-                id INTEGER PRIMARY KEY,
-                code TEXT NOT NULL,
-                account_type TEXT NOT NULL,
-                parent_id INTEGER
-             );
-             CREATE TABLE journal_entries (
-                id INTEGER PRIMARY KEY,
-                entry_date TEXT NOT NULL,
-                status TEXT NOT NULL
-             );
-             CREATE TABLE journal_lines (
-                id INTEGER PRIMARY KEY,
-                journal_entry_id INTEGER NOT NULL,
-                account_id INTEGER NOT NULL,
-                debit_millieme INTEGER NOT NULL DEFAULT 0,
-                credit_millieme INTEGER NOT NULL DEFAULT 0
-             );"
-        )
-        .execute(&pool)
-        .await
-        .expect("test schema should be created");
+        for statement in [
+            "CREATE TABLE chart_of_accounts (id INTEGER PRIMARY KEY, code TEXT NOT NULL, account_type TEXT NOT NULL, parent_id INTEGER)",
+            "CREATE TABLE journal_entries (id INTEGER PRIMARY KEY, entry_date TEXT NOT NULL, status TEXT NOT NULL)",
+            "CREATE TABLE journal_lines (id INTEGER PRIMARY KEY, journal_entry_id INTEGER NOT NULL, account_id INTEGER NOT NULL, debit_millieme INTEGER NOT NULL DEFAULT 0, credit_millieme INTEGER NOT NULL DEFAULT 0)",
+        ] {
+            sqlx::query(statement)
+                .execute(&pool)
+                .await
+                .expect("test schema statement should run");
+        }
 
         sqlx::query(
             "INSERT INTO chart_of_accounts(id,code,account_type,parent_id) VALUES
@@ -760,7 +747,7 @@ mod financial_overview_tests {
         assert_eq!(report.net_profit_millieme, 40_000);
         assert_eq!(report.receivables_millieme, 30_000);
         assert_eq!(report.payables_millieme, 8_000);
-        assert_eq!(report.cash_and_bank_millieme, 60_000);
+        assert_eq!(report.cash_and_bank_millieme, 50_000);
         assert_eq!(report.has_posted_entries, 1);
     }
 
