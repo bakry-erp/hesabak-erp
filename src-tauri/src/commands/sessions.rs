@@ -8,6 +8,7 @@ use crate::{
     services::backup::BackupService,
 };
 use crate::commands::{auth::SessionStore, guard};
+use crate::commands::notifications::create_local_notification;
 
 async fn get_session_by_id(pool: &DbPool, id: i64) -> Result<Session, AppError> {
     sqlx::query_as::<_, Session>("SELECT * FROM sessions WHERE id = ?")
@@ -183,7 +184,16 @@ pub async fn open_session(
 ) -> Result<Session, AppError> {
     guard::require_role(&sessions, &pool, token, guard::ANY_ROLE).await?;
 
-    open_session_impl(&pool, cashier_id, opening_cash_millieme).await
+    let session = open_session_impl(&pool, cashier_id, opening_cash_millieme).await?;
+    let entity_id = session.id.to_string();
+    if let Err(error) = create_local_notification(
+        &pool, "shift_opened", "بدأت وردية جديدة",
+        &format!("تم فتح الوردية رقم {} للمستخدم {}.", session.id, session.cashier_id),
+        "info", Some("session"), Some(&entity_id)
+    ).await {
+        eprintln!("Failed to create local shift notification: {error:?}");
+    }
+    Ok(session)
 }
 
 #[tauri::command]
@@ -202,6 +212,14 @@ pub async fn close_session(
 
     if let Err(error) = backup_service.create_backup() {
         eprintln!("Automatic backup after session close failed: {error:?}");
+    }
+    let entity_id = session.id.to_string();
+    if let Err(error) = create_local_notification(
+        &pool, "shift_closed", "تم إغلاق الوردية",
+        &format!("تم إغلاق الوردية رقم {} بنجاح.", session.id),
+        "info", Some("session"), Some(&entity_id)
+    ).await {
+        eprintln!("Failed to create local shift notification: {error:?}");
     }
 
     Ok(session)
