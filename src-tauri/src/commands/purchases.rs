@@ -458,12 +458,28 @@ async fn update_purchase_invoice_impl_as(
         .bind(old_item.item_id)
         .fetch_one(&mut *tx)
         .await?;
+        if stock_before < old_item.qty {
+            return Err(AppError::validation(
+                "لا يمكن تعديل فاتورة الشراء بأمان لأن الرصيد الحالي أقل من الكمية الأصلية؛ راجع حركات الصنف أولًا",
+            ));
+        }
         let stock_after = stock_before - old_item.qty;
-        let remaining_value = i128::from(stock_before.max(0))
+        let old_discount_share = if existing.subtotal_millieme > 0 {
+            i64::try_from(
+                (i128::from(old_item.total_millieme) * i128::from(existing.discount_millieme)
+                    + i128::from(existing.subtotal_millieme / 2))
+                    / i128::from(existing.subtotal_millieme),
+            )
+            .map_err(|_| AppError::validation("تعذر حساب خصم فاتورة الشراء القديمة"))?
+        } else {
+            0
+        };
+        let old_inventory_value = (old_item.total_millieme - old_discount_share).max(0);
+        let remaining_value = i128::from(stock_before)
             * i128::from(average_before.max(0))
-            - i128::from(old_item.qty) * i128::from(old_item.unit_cost_millieme);
+            - i128::from(old_inventory_value);
         let average_after = if stock_after > 0 && remaining_value > 0 {
-            i64::try_from(remaining_value / i128::from(stock_after))
+            i64::try_from((remaining_value + i128::from(stock_after / 2)) / i128::from(stock_after))
                 .map_err(|_| AppError::validation("تعذر إعادة حساب متوسط تكلفة المخزون"))?
         } else {
             0
@@ -533,6 +549,17 @@ async fn update_purchase_invoice_impl_as(
 
     for (item, active_item) in payload.items.iter().zip(validated_items.iter()) {
         let line_total = compute_line_total(item);
+        let allocated_discount = if subtotal_millieme > 0 {
+            i64::try_from(
+                (i128::from(line_total) * i128::from(payload.global_discount_millieme)
+                    + i128::from(subtotal_millieme / 2))
+                    / i128::from(subtotal_millieme),
+            )
+            .map_err(|_| AppError::validation("خصم الفاتورة تجاوز النطاق المسموح"))?
+        } else {
+            0
+        };
+        let net_inventory_value = (line_total - allocated_discount).max(0);
         sqlx::query(
             r#"
             INSERT INTO purchase_items (
@@ -565,11 +592,13 @@ async fn update_purchase_invoice_impl_as(
         let new_average_cost = if stock_after > 0 {
             let previous_value = i128::from(stock_before.max(0))
                 * i128::from(average_before.max(0));
-            let received_value = i128::from(item.qty) * i128::from(item.unit_cost_millieme);
+            let received_value = i128::from(net_inventory_value);
             i64::try_from((previous_value + received_value + i128::from(stock_after / 2)) / i128::from(stock_after))
                 .map_err(|_| AppError::validation("متوسط تكلفة المخزون تجاوز النطاق المسموح"))?
+        } else if item.qty > 0 {
+            net_inventory_value / item.qty
         } else {
-            item.unit_cost_millieme
+            0
         };
         sqlx::query(
             r#"
