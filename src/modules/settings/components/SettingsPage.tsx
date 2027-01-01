@@ -38,6 +38,7 @@ import {
 } from "@/modules/settings/hooks";
 import type { TabId } from "@/modules/settings/types";
 import { formatBytes } from "@/modules/settings/utils";
+import { applyUiTheme } from "@/shared/utils/theme";
 import UsersManagement from "@/modules/settings/users";
 import { useAuthStore } from "@/store/authSlice";
 
@@ -57,6 +58,10 @@ export default function SettingsPage() {
     tabs.push("backup", "advanced");
     return tabs;
   }, [canAccessUsers]);
+
+  useEffect(() => {
+    applyUiTheme(settings.theme);
+  }, [settings.theme]);
 
   useEffect(() => {
     if (!availableTabs.includes(activeTab)) {
@@ -214,6 +219,27 @@ export default function SettingsPage() {
                 </div>
               </div>
             </div>
+            <label className="space-y-2 text-right md:col-span-2">
+              <span className="block text-sm font-medium text-foreground">
+                ثيم واجهة البرنامج
+              </span>
+              <Select
+                value={settings.theme}
+                onValueChange={(value) => handleSettingChange("theme", value as SettingsValues["theme"])}
+              >
+                <SelectTrigger dir="rtl" className="h-10 w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent dir="rtl">
+                  <SelectItem value="light">الأبيض (Light)</SelectItem>
+                  <SelectItem value="dark">الداكن (Dark)</SelectItem>
+                  <SelectItem value="bluegold">الأزرق والذهبي (Blue / Gold)</SelectItem>
+                </SelectContent>
+              </Select>
+              <p className="text-xs leading-5 text-muted-foreground">
+                يتغير شكل الواجهة فوراً، ويُحفظ الاختيار في قاعدة البيانات عند الضغط على حفظ التغييرات.
+              </p>
+            </label>
           </div>
         </Section>
       ) : null}
