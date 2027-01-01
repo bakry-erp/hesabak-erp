@@ -330,7 +330,7 @@ pub async fn import_json(pool: &DbPool, current_db_path: &Path, source: &Path, b
     Ok(())
 }
 
-pub async fn import_sqlite(pool: &DbPool, current_db_path: &Path, source: &Path, backup_dir: &Path, safety_backup: impl FnOnce() -> Result<(), AppError>) -> Result<(), AppError> {
+pub async fn import_sqlite(pool: &DbPool, current_db_path: &Path, source: &Path, backup_dir: &Path) -> Result<(), AppError> {
     validate_database(source).await?;
     let temp_path = current_db_path.with_file_name(format!("hesabak_sqlite_import_{}.db", unique_stamp()));
     fs::copy(source, &temp_path)
@@ -342,7 +342,6 @@ pub async fn import_sqlite(pool: &DbPool, current_db_path: &Path, source: &Path,
         .bind(backup_dir.to_string_lossy().to_string()).execute(&temp_pool).await?;
     temp_pool.close().await;
 
-    safety_backup()?;
     pool.close().await;
     replace_database_file(&temp_path, current_db_path)?;
     let _ = fs::remove_file(&temp_path);
