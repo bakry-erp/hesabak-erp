@@ -18,6 +18,7 @@ import {
   Truck,
   Users,
   Wallet,
+  Warehouse,
 } from "lucide-react";
 import { NavLink } from "react-router-dom";
 
@@ -58,6 +59,7 @@ const navItems: NavItem[] = [
   { to: "/tax", label: "الضرائب", icon: ReceiptText, feature: "tax" },
   { to: "/audit", label: "سجل المراجعة", icon: ShieldCheck, feature: "audit" },
   { to: "/notifications", label: "التنبيهات", icon: Bell, feature: "notifications" },
+  { to: "/warehouses", label: "المخازن والتحويلات", icon: Warehouse, feature: "warehouses" },
 ];
 
 export function Sidebar() {
