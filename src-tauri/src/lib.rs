@@ -251,6 +251,11 @@ pub fn run() {
                 )
                 .title("حسابك ERP")
                 .inner_size(800.0, 600.0)
+                .on_navigation(|url| {
+                    url.scheme() == "http"
+                        && url.host_str() == Some("127.0.0.1")
+                        && url.port() == Some(18080)
+                })
                 .build()?;
             }
             #[cfg(debug_assertions)]
