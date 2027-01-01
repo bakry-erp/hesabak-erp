@@ -35,6 +35,7 @@ const featurePermissions: Record<string, Role[]> = {
   tax: ["admin", "accountant"],
   audit: ["admin"],
   notifications: ["admin", "accountant", "cashier"],
+  warehouses: ["admin", "cashier"],
 };
 
 const TOKEN_STORAGE_KEY = "hesabak.auth.token";
