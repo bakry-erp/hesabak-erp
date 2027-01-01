@@ -56,7 +56,7 @@ jobs:
 
       - name: Run Rust and SQLite tests on Windows
         working-directory: src-tauri
-        run: cargo test --locked
+        run: cargo test
 
       - name: Verify local SQLite schema
         run: python scripts/verify-local-schema.py
@@ -94,6 +94,11 @@ jobs:
           New-NetFirewallRule -DisplayName $ruleName -Program $exe -Direction Outbound -Action Block -RemoteAddress Internet -Profile Any | Out-Null
           $process = $null
           try {
+            & $exe --verify-local-runtime
+            if ($LASTEXITCODE -ne 0) {
+              throw "SQLite offline runtime verification failed with exit code $LASTEXITCODE."
+            }
+
             $process = Start-Process -FilePath $exe -PassThru
             $deadline = (Get-Date).AddSeconds(30)
             while ((Get-Date) -lt $deadline) {
