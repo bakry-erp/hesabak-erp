@@ -44,3 +44,9 @@ VALUES('2300','أرصدة دائنة للعملاء','liability',1);
 UPDATE chart_of_accounts
 SET parent_id=(SELECT id FROM chart_of_accounts WHERE code='2000')
 WHERE code='2300';
+
+INSERT OR IGNORE INTO chart_of_accounts(code,name_ar,account_type,is_control) VALUES
+ ('1500','دفعات مقدمة للموردين','asset',1),
+ ('6400','مصروفات تشغيلية عامة','expense',1);
+UPDATE chart_of_accounts SET parent_id=(SELECT id FROM chart_of_accounts WHERE code='1000') WHERE code='1500';
+UPDATE chart_of_accounts SET parent_id=(SELECT id FROM chart_of_accounts WHERE code='6000') WHERE code='6400';
