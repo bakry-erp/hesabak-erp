@@ -702,6 +702,8 @@ mod financial_overview_tests {
             "CREATE TABLE journal_entries (id INTEGER PRIMARY KEY, entry_date TEXT NOT NULL, status TEXT NOT NULL)",
             "CREATE TABLE journal_lines (id INTEGER PRIMARY KEY, journal_entry_id INTEGER NOT NULL, account_id INTEGER NOT NULL, debit_millieme INTEGER NOT NULL DEFAULT 0, credit_millieme INTEGER NOT NULL DEFAULT 0)",
             "CREATE TABLE items (id INTEGER PRIMARY KEY, is_active INTEGER NOT NULL, current_stock INTEGER NOT NULL, average_cost_millieme INTEGER NOT NULL, sell_price_millieme INTEGER NOT NULL)",
+            "CREATE TABLE invoices (id INTEGER PRIMARY KEY, created_at TEXT NOT NULL, status TEXT NOT NULL)",
+            "CREATE TABLE invoice_items (id INTEGER PRIMARY KEY, invoice_id INTEGER NOT NULL, discount_millieme INTEGER NOT NULL DEFAULT 0)",
         ] {
             sqlx::query(statement)
                 .execute(&pool)
@@ -736,6 +738,20 @@ mod financial_overview_tests {
         .execute(&pool)
         .await
         .expect("test stock should be seeded");
+
+        sqlx::query(
+            "INSERT INTO invoices(id,created_at,status) VALUES (1,'2027-01-05 10:00:00','paid')"
+        )
+        .execute(&pool)
+        .await
+        .expect("test invoice should be seeded");
+
+        sqlx::query(
+            "INSERT INTO invoice_items(id,invoice_id,discount_millieme) VALUES (1,1,5000)"
+        )
+        .execute(&pool)
+        .await
+        .expect("test invoice line discount should be seeded");
 
         sqlx::query(
             "INSERT INTO journal_entries(id,entry_date,status) VALUES
@@ -781,8 +797,8 @@ mod financial_overview_tests {
         .await
         .expect("financial overview should calculate");
 
-        assert_eq!(report.gross_sales_revenue_millieme, 100_000);
-        assert_eq!(report.sales_returns_discounts_millieme, 10_000);
+        assert_eq!(report.gross_sales_revenue_millieme, 105_000);
+        assert_eq!(report.sales_returns_discounts_millieme, 15_000);
         assert_eq!(report.net_sales_millieme, 90_000);
         assert_eq!(report.cost_of_goods_sold_millieme, 40_000);
         assert_eq!(report.gross_profit_millieme, 50_000);
