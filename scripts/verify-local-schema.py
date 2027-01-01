@@ -33,6 +33,25 @@ conn.execute("INSERT INTO journal_lines(journal_entry_id,account_id,credit_milli
 conn.execute("UPDATE journal_entries SET status='posted' WHERE id=?", (entry_id,))
 assert conn.execute("SELECT status FROM journal_entries WHERE id=?", (entry_id,)).fetchone()[0] == "posted"
 
+# Posting without an open fiscal period must be rejected.
+conn.execute("INSERT INTO journal_entries(entry_no,entry_date,description) VALUES('TEST-NO-PERIOD','2027-01-02','رفض بدون فترة')")
+missing_period_entry = conn.execute("SELECT id FROM journal_entries WHERE entry_no='TEST-NO-PERIOD'").fetchone()[0]
+conn.execute("INSERT INTO journal_lines(journal_entry_id,account_id,debit_millieme) VALUES(?,?,500)", (missing_period_entry, accounts[0]))
+conn.execute("INSERT INTO journal_lines(journal_entry_id,account_id,credit_millieme) VALUES(?,?,500)", (missing_period_entry, accounts[1]))
+try:
+    conn.execute("UPDATE journal_entries SET status='posted' WHERE id=?", (missing_period_entry,))
+    raise AssertionError("Journal posting without a fiscal period was allowed")
+except sqlite3.IntegrityError:
+    pass
+
+# Source documents can only post once.
+conn.execute("INSERT INTO journal_entries(entry_no,entry_date,description,source_type,source_id,period_id) VALUES('SRC-1','2027-01-03','Source one','sale','42',?)", (period_id,))
+try:
+    conn.execute("INSERT INTO journal_entries(entry_no,entry_date,description,source_type,source_id,period_id) VALUES('SRC-2','2027-01-03','Duplicate source','sale','42',?)", (period_id,))
+    raise AssertionError("Duplicate source posting was allowed")
+except sqlite3.IntegrityError:
+    pass
+
 # Audit log immutability.
 conn.execute("INSERT INTO audit_logs(action,entity_type) VALUES('test','schema')")
 try:
