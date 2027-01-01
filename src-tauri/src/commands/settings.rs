@@ -19,6 +19,25 @@ async fn settings_table_exists(pool: &DbPool) -> Result<bool, AppError> {
     Ok(exists.0 > 0)
 }
 
+
+#[derive(serde::Serialize)]
+pub struct PublicBranding {
+    pub shop_name: String,
+    pub shop_icon_name: String,
+}
+
+/// Public, non-sensitive branding is available before login so the sign-in
+/// screen can show the same business identity as the sidebar and invoices.
+#[tauri::command]
+pub async fn get_public_branding(pool: State<'_, DbPool>) -> Result<PublicBranding, AppError> {
+    let settings = fetch_settings_map(&pool).await?;
+    Ok(PublicBranding {
+        shop_name: settings.get("shop_name").cloned().filter(|v| !v.trim().is_empty())
+            .unwrap_or_else(|| "حسابك ERP".to_owned()),
+        shop_icon_name: settings.get("shop_icon_name").cloned().unwrap_or_else(|| "store".to_owned()),
+    })
+}
+
 pub async fn fetch_settings_map(pool: &DbPool) -> Result<HashMap<String, String>, AppError> {
     if !settings_table_exists(pool).await? {
         return Ok(HashMap::new());
