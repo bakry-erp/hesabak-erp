@@ -9,6 +9,7 @@ use crate::{
     models::customer::{CreateCustomerPayload, Customer, UpdateCustomerPayload},
 };
 use crate::commands::{auth::SessionStore, guard};
+use crate::services::ledger::post_customer_balance_change;
 
 #[derive(Debug, serde::Deserialize)]
 struct CustomerCsvRow {
@@ -65,8 +66,11 @@ async fn list_customers_impl(
 async fn create_customer_impl(
     pool: &DbPool,
     payload: CreateCustomerPayload,
+    created_by: Option<i64>,
 ) -> Result<Customer, AppError> {
     let name = validate_name(&payload.name)?;
+    let opening_balance = payload.balance_millieme.unwrap_or(0);
+    let mut tx = pool.begin().await?;
 
     let result = sqlx::query(
         r#"
@@ -84,23 +88,46 @@ async fn create_customer_impl(
     .bind(name)
     .bind(normalize_optional_string(payload.phone))
     .bind(normalize_optional_string(payload.address))
-    .bind(payload.balance_millieme.unwrap_or(0))
+    .bind(opening_balance)
     .bind(payload.credit_limit_millieme.unwrap_or(0))
     .bind(normalize_optional_string(payload.notes))
-    .execute(pool)
+    .execute(&mut *tx)
     .await?;
 
-    get_customer_by_id(pool, result.last_insert_rowid()).await
+    let customer_id = result.last_insert_rowid();
+    post_customer_balance_change(
+        &mut tx,
+        "customer_opening_balance",
+        customer_id,
+        0,
+        opening_balance,
+        created_by,
+    )
+    .await?;
+    tx.commit().await?;
+
+    get_customer_by_id(pool, customer_id).await
 }
 
 async fn update_customer_impl(
     pool: &DbPool,
     id: i64,
     payload: UpdateCustomerPayload,
+    created_by: Option<i64>,
 ) -> Result<Customer, AppError> {
     if let Some(name) = payload.name.as_ref() {
         validate_name(name)?;
     }
+
+    let requested_balance = payload.balance_millieme;
+    let mut tx = pool.begin().await?;
+    let old_balance: Option<i64> = sqlx::query_scalar(
+        "SELECT balance_millieme FROM customers WHERE id=? AND is_active=1",
+    )
+    .bind(id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let old_balance = old_balance.ok_or_else(|| AppError::not_found("العميل"))?;
 
     let mut query = QueryBuilder::<Sqlite>::new("UPDATE customers SET ");
     let mut has_updates = false;
@@ -154,6 +181,7 @@ async fn update_customer_impl(
     }
 
     if !has_updates {
+        tx.rollback().await?;
         return get_customer_by_id(pool, id).await;
     }
 
@@ -161,11 +189,37 @@ async fn update_customer_impl(
     query.push_bind(id);
     query.push(" AND is_active = 1");
 
-    let result = query.build().execute(pool).await?;
+    let result = query.build().execute(&mut *tx).await?;
     if result.rows_affected() == 0 {
         return Err(AppError::not_found("العميل"));
     }
 
+    if let Some(new_balance) = requested_balance {
+        if new_balance != old_balance {
+            let adjustment = sqlx::query(
+                "INSERT INTO opening_balance_adjustments(entity_type,entity_id,old_balance_millieme,new_balance_millieme,created_by)
+                 VALUES('customer',?,?,?,?)",
+            )
+            .bind(id)
+            .bind(old_balance)
+            .bind(new_balance)
+            .bind(created_by)
+            .execute(&mut *tx)
+            .await?;
+
+            post_customer_balance_change(
+                &mut tx,
+                "customer_balance_adjustment",
+                adjustment.last_insert_rowid(),
+                old_balance,
+                new_balance,
+                created_by,
+            )
+            .await?;
+        }
+    }
+
+    tx.commit().await?;
     get_customer_by_id(pool, id).await
 }
 
@@ -181,6 +235,7 @@ async fn delete_customer_impl(pool: &DbPool, id: i64) -> Result<bool, AppError> 
 async fn import_customers_csv_impl(
     pool: &DbPool,
     file_path: String,
+    created_by: Option<i64>,
 ) -> Result<CsvImportReport, AppError> {
     let mut reader = csv::ReaderBuilder::new()
         .trim(csv::Trim::All)
@@ -205,7 +260,7 @@ async fn import_customers_csv_impl(
                     notes: row.notes,
                 };
 
-                match create_customer_impl(pool, payload).await {
+                match create_customer_impl(pool, payload, created_by).await {
                     Ok(_) => report.imported += 1,
                     Err(error) => {
                         report.skipped += 1;
@@ -281,9 +336,9 @@ pub async fn create_customer(
     token: Option<String>,
     payload: CreateCustomerPayload,
 ) -> Result<Customer, AppError> {
-    guard::require_role(&sessions, &pool, token, guard::ANY_ROLE).await?;
+    let user = guard::require_role(&sessions, &pool, token, guard::ANY_ROLE).await?;
 
-    create_customer_impl(&pool, payload).await
+    create_customer_impl(&pool, payload, Some(user.id)).await
 }
 
 #[tauri::command]
@@ -294,9 +349,9 @@ pub async fn update_customer(
     id: i64,
     payload: UpdateCustomerPayload,
 ) -> Result<Customer, AppError> {
-    guard::require_role(&sessions, &pool, token, guard::ANY_ROLE).await?;
+    let user = guard::require_role(&sessions, &pool, token, guard::ANY_ROLE).await?;
 
-    update_customer_impl(&pool, id, payload).await
+    update_customer_impl(&pool, id, payload, Some(user.id)).await
 }
 
 #[tauri::command]
@@ -318,9 +373,9 @@ pub async fn import_customers_csv(
     token: Option<String>,
     file_path: String,
 ) -> Result<CsvImportReport, AppError> {
-    guard::require_role(&sessions, &pool, token, guard::ADMIN_ONLY).await?;
+    let user = guard::require_role(&sessions, &pool, token, guard::ADMIN_ONLY).await?;
 
-    import_customers_csv_impl(&pool, file_path).await
+    import_customers_csv_impl(&pool, file_path, Some(user.id)).await
 }
 
 #[cfg(test)]
@@ -383,6 +438,7 @@ mod tests {
                 credit_limit_millieme: Some(50000),
                 notes: Some("ملاحظات".to_owned()),
             },
+            None,
         )
         .await?;
         assert_eq!(created.name, "عميل اختبار");
@@ -404,6 +460,7 @@ mod tests {
                 credit_limit_millieme: Some(75000),
                 notes: Some(String::new()),
             },
+            None,
         )
         .await?;
         assert_eq!(updated.name, "عميل محدث");
