@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use tauri::State;
 
 use crate::{
-    db::{database_file_path, DbPool},
+    db::DbPool,
     errors::AppError,
     services::backup::{BackupInfo, BackupService},
 };
