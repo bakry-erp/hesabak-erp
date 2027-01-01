@@ -310,6 +310,12 @@ export function FinancialOverview() {
                       description="قيمة المخزون الحالي، وليست مصروف الفترة"
                       icon={<Boxes className="size-5" />}
                     />
+                    <MetricCard
+                      title="قيمة المخزون بسعر البيع"
+                      value={formatEGP(report.inventory_retail_value_millieme)}
+                      description="قيمة تقديرية قبل الخصومات، وليست ربحًا محققًا"
+                      icon={<BadgeDollarSign className="size-5" />}
+                    />
                   </div>
                 </div>
                 <p className="text-xs leading-6 text-muted-foreground">
