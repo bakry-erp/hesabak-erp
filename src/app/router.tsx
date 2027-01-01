@@ -113,6 +113,11 @@ export const router = createBrowserRouter([
           <LazyRoute loader={() => import("@/modules/notifications")} />
         </FeatureRoute>
       ) },
+      { path: "warehouses", element: (
+        <FeatureRoute feature="warehouses">
+          <LazyRoute loader={() => import("@/modules/warehouses")} />
+        </FeatureRoute>
+      ) },
     ],
   },
 ]);
