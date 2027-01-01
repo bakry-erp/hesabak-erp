@@ -95,15 +95,27 @@ async fn create_customer_impl(
     .await?;
 
     let customer_id = result.last_insert_rowid();
-    post_customer_balance_change(
-        &mut tx,
-        "customer_opening_balance",
-        customer_id,
-        0,
-        opening_balance,
-        created_by,
-    )
-    .await?;
+    if opening_balance != 0 {
+        let adjustment = sqlx::query(
+            "INSERT INTO opening_balance_adjustments(entity_type,entity_id,old_balance_millieme,new_balance_millieme,created_by)
+             VALUES('customer',?,0,?,?)",
+        )
+        .bind(customer_id)
+        .bind(opening_balance)
+        .bind(created_by)
+        .execute(&mut *tx)
+        .await?;
+
+        post_customer_balance_change(
+            &mut tx,
+            "customer_opening_balance",
+            adjustment.last_insert_rowid(),
+            0,
+            opening_balance,
+            created_by,
+        )
+        .await?;
+    }
     tx.commit().await?;
 
     get_customer_by_id(pool, customer_id).await
@@ -486,7 +498,7 @@ mod tests {
         .bind(created.id)
         .fetch_one(&pool)
         .await?;
-        assert_eq!(opening_source_count, 1);
+        assert_eq!(opening_source_count, 2);
 
         let deleted = delete_customer_impl(&pool, created.id).await?;
         assert!(deleted);
