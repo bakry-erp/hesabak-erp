@@ -3,9 +3,10 @@ mod db;
 mod errors;
 mod models;
 mod services;
+mod local_web_server;
 
 use serde::Serialize;
-use tauri::{Manager, State};
+use tauri::{Manager, State, WebviewUrl, WebviewWindowBuilder};
 
 use commands::branches::{create_branch, list_branches, set_branch_active, update_branch};
 use commands::{
@@ -236,6 +237,30 @@ pub fn run() {
                     }
                 }
             });
+
+            // Release builds serve the bundled React UI from a loopback-only
+            // HTTP origin, matching the Bakry desktop launch model. Debug builds
+            // continue to use Vite's local dev server.
+            #[cfg(not(debug_assertions))]
+            {
+                local_web_server::start()?;
+                WebviewWindowBuilder::new(
+                    app.handle(),
+                    "main",
+                    WebviewUrl::External("http://127.0.0.1:18080".parse()?),
+                )
+                .title("حسابك ERP")
+                .inner_size(800.0, 600.0)
+                .build()?;
+            }
+            #[cfg(debug_assertions)]
+            {
+                let window_config = app.config().app.windows.first().ok_or_else(|| {
+                    std::io::Error::new(std::io::ErrorKind::NotFound, "Main window configuration is missing")
+                })?;
+                WebviewWindowBuilder::from_config(app.handle(), window_config)?.build()?;
+            }
+
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
