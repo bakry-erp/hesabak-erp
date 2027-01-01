@@ -183,6 +183,48 @@ pub async fn get_current_user(
 }
 
 #[tauri::command]
+pub async fn change_own_password(
+    pool: State<'_, DbPool>,
+    sessions: State<'_, SessionStore>,
+    token: Option<String>,
+    current_password: String,
+    new_password: String,
+    confirm_password: String,
+) -> Result<User, AppError> {
+    let user = guard::require_user(&sessions, &pool, token).await?;
+    let current_password = normalize_required_string(current_password, "كلمة المرور الحالية مطلوبة")?;
+    let new_password = normalize_required_string(new_password, "كلمة المرور الجديدة مطلوبة")?;
+    let confirm_password = normalize_required_string(confirm_password, "تأكيد كلمة المرور مطلوب")?;
+
+    let current_record = get_user_record_by_id(&pool, user.id).await?;
+    if !verify_password(&current_password, &current_record.password_hash) {
+        return Err(AppError::new(
+            "INVALID_CURRENT_PASSWORD",
+            "كلمة المرور الحالية غير صحيحة",
+            "Current password is incorrect",
+        ));
+    }
+    if new_password.chars().count() < 6 {
+        return Err(AppError::validation("كلمة المرور الجديدة يجب ألا تقل عن 6 أحرف"));
+    }
+    if new_password != confirm_password {
+        return Err(AppError::validation("كلمتا المرور الجديدتان غير متطابقتين"));
+    }
+    if new_password == current_password {
+        return Err(AppError::validation("اختر كلمة مرور مختلفة عن الحالية"));
+    }
+
+    let password_hash = hash_password(&new_password)?;
+    sqlx::query("UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = ?")
+        .bind(password_hash)
+        .bind(user.id)
+        .execute(&*pool)
+        .await?;
+
+    Ok(get_user_record_by_id(&pool, user.id).await?.into())
+}
+
+#[tauri::command]
 pub async fn list_users(
     pool: State<'_, DbPool>,
     sessions: State<'_, SessionStore>,
@@ -210,6 +252,9 @@ pub async fn create_user(
     let username = normalize_required_string(payload.username, "اسم المستخدم مطلوب")?;
     let role = validate_role(&payload.role)?;
     let password = normalize_required_string(payload.password, "كلمة المرور مطلوبة")?;
+    if password.chars().count() < 6 {
+        return Err(AppError::validation("كلمة المرور يجب ألا تقل عن 6 أحرف"));
+    }
 
     let existing: Option<(i64,)> = sqlx::query_as("SELECT id FROM users WHERE username = ?")
         .bind(&username)
@@ -228,8 +273,8 @@ pub async fn create_user(
 
     let result = sqlx::query(
         r#"
-        INSERT INTO users (name, username, password_hash, role, is_active)
-        VALUES (?, ?, ?, ?, 1)
+        INSERT INTO users (name, username, password_hash, role, is_active, must_change_password)
+        VALUES (?, ?, ?, ?, 1, 1)
         "#,
     )
     .bind(name)
@@ -289,19 +334,22 @@ pub async fn update_user(
     };
 
     let is_active = payload.is_active.unwrap_or(current_user.is_active);
-    let password_hash = match payload.password {
+    let (password_hash, must_change_password) = match payload.password {
         Some(password) => {
             let password = normalize_optional_string(Some(password))
                 .ok_or_else(|| AppError::validation("كلمة المرور مطلوبة"))?;
-            hash_password(&password)?
+            if password.chars().count() < 6 {
+                return Err(AppError::validation("كلمة المرور يجب ألا تقل عن 6 أحرف"));
+            }
+            (hash_password(&password)?, 1)
         }
-        None => current_user.password_hash,
+        None => (current_user.password_hash, current_user.must_change_password),
     };
 
     sqlx::query(
         r#"
         UPDATE users
-        SET name = ?, username = ?, password_hash = ?, role = ?, is_active = ?
+        SET name = ?, username = ?, password_hash = ?, role = ?, is_active = ?, must_change_password = ?
         WHERE id = ?
         "#,
     )
@@ -310,6 +358,7 @@ pub async fn update_user(
     .bind(password_hash)
     .bind(role)
     .bind(is_active)
+    .bind(must_change_password)
     .bind(id)
     .execute(&*pool)
     .await?;
