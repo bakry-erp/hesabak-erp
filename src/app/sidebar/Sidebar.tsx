@@ -25,6 +25,7 @@ import { NavLink } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/store/authSlice";
 import { useSettings } from "@/modules/settings/useSettings";
+import { BusinessIcon } from "@/shared/components/BusinessIcon";
 
 type NavItem = {
   to: string;
@@ -76,9 +77,14 @@ export function Sidebar() {
   return (
     <aside className="fixed inset-y-0 right-0 z-20 flex w-[240px] flex-col border-l border-sidebar-border bg-sidebar text-sidebar-foreground">
       <div className="border-b border-sidebar-border px-6 py-6">
-        <h1 className="text-xl font-semibold tracking-tight">
-          {settings.shopName || "حسابك ERP"}
-        </h1>
+        <div className="flex items-center gap-3">
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-sidebar-primary/10 text-sidebar-primary">
+            <BusinessIcon name={settings.shopIconName} className="h-6 w-6" />
+          </span>
+          <h1 className="min-w-0 text-xl font-semibold tracking-tight">
+            {settings.shopName || "حسابك ERP"}
+          </h1>
+        </div>
         {user ? (
           <p className="mt-2 text-xs text-sidebar-foreground/70">
             {user.name} ·{" "}
