@@ -150,6 +150,24 @@ async fn revoke_persisted_session(pool: &DbPool, token: &str) -> Result<(), AppE
     Ok(())
 }
 
+
+#[derive(Debug, serde::Serialize, sqlx::FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct LoginUserOption {
+    pub id: i64,
+    pub name: String,
+    pub username: String,
+    pub role: String,
+}
+
+#[tauri::command]
+pub async fn list_login_users(pool: State<'_, DbPool>) -> Result<Vec<LoginUserOption>, AppError> {
+    Ok(sqlx::query_as::<_, LoginUserOption>(
+        "SELECT id, name, username, role FROM users
+         WHERE is_active=1 ORDER BY CASE role WHEN 'admin' THEN 0 WHEN 'accountant' THEN 1 ELSE 2 END, name"
+    ).fetch_all(&*pool).await?)
+}
+
 #[tauri::command]
 pub async fn login(
     pool: State<'_, DbPool>,
