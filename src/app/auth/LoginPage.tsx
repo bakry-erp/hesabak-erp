@@ -95,9 +95,6 @@ export function LoginPage() {
           <Button className="w-full mt-2" type="submit" disabled={isSubmitting}>
             {isSubmitting ? "جاري التحقق..." : "تسجيل الدخول"}
           </Button>
-          <p className="text-center text-xs leading-6 text-muted-foreground">
-            كلمة المرور الافتراضية للحسابات الجديدة: 123456 — سيُطلب تغييرها عند أول دخول.
-          </p>
         </form>
       </div>
     </div>
