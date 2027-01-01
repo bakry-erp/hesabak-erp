@@ -50,14 +50,14 @@ const navItems: NavItem[] = [
   { to: "/finance", label: "المالية", icon: Wallet, feature: "finance" },
   { to: "/reports", label: "التقارير", icon: BarChart3, feature: "reports" },
   { to: "/settings", label: "الإعدادات", icon: Settings, feature: "settings" },
-  { to: "/accounting", label: "المحاسبة العامة", icon: BookOpen },
-  { to: "/branches", label: "الفروع", icon: GitBranch },
-  { to: "/assets", label: "الأصول الثابتة", icon: Landmark },
-  { to: "/hr", label: "الموارد البشرية", icon: UsersRound },
-  { to: "/payroll", label: "الرواتب", icon: Banknote },
-  { to: "/tax", label: "الضرائب", icon: ReceiptText },
-  { to: "/audit", label: "سجل المراجعة", icon: ShieldCheck },
-  { to: "/notifications", label: "التنبيهات", icon: Bell },
+  { to: "/accounting", label: "المحاسبة العامة", icon: BookOpen, feature: "accounting" },
+  { to: "/branches", label: "الفروع", icon: GitBranch, feature: "branches" },
+  { to: "/assets", label: "الأصول الثابتة", icon: Landmark, feature: "assets" },
+  { to: "/hr", label: "الموارد البشرية", icon: UsersRound, feature: "hr" },
+  { to: "/payroll", label: "الرواتب", icon: Banknote, feature: "payroll" },
+  { to: "/tax", label: "الضرائب", icon: ReceiptText, feature: "tax" },
+  { to: "/audit", label: "سجل المراجعة", icon: ShieldCheck, feature: "audit" },
+  { to: "/notifications", label: "التنبيهات", icon: Bell, feature: "notifications" },
 ];
 
 export function Sidebar() {
