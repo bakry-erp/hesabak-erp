@@ -294,19 +294,28 @@ async fn create_purchase_invoice_impl_as(
     .await?;
 
     let purchase_id = result.last_insert_rowid();
+    sqlx::query("UPDATE purchase_invoices SET stock_cost_version=1 WHERE id=?")
+        .bind(purchase_id)
+        .execute(&mut *tx)
+        .await?;
 
-    for (item, active_item) in payload.items.iter().zip(validated_items.iter()) {
+    let mut discount_remaining = payload.global_discount_millieme;
+    let mut subtotal_remaining = subtotal_millieme;
+    for (index, (item, active_item)) in payload.items.iter().zip(validated_items.iter()).enumerate() {
         let line_total = compute_line_total(item);
-        let allocated_discount = if subtotal_millieme > 0 {
+        let allocated_discount = if index + 1 == payload.items.len() {
+            discount_remaining
+        } else if subtotal_remaining > 0 {
             i64::try_from(
-                (i128::from(line_total) * i128::from(payload.global_discount_millieme)
-                    + i128::from(subtotal_millieme / 2))
-                    / i128::from(subtotal_millieme),
+                (i128::from(line_total) * i128::from(discount_remaining))
+                    / i128::from(subtotal_remaining),
             )
             .map_err(|_| AppError::validation("خصم الفاتورة تجاوز النطاق المسموح"))?
         } else {
             0
         };
+        discount_remaining -= allocated_discount;
+        subtotal_remaining -= line_total;
         let net_inventory_value = (line_total - allocated_discount).max(0);
         sqlx::query(
             r#"
