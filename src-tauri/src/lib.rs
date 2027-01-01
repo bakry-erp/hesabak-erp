@@ -8,6 +8,10 @@ use serde::Serialize;
 use tauri::{Manager, State};
 
 use commands::{
+    accounting::{
+        create_chart_account, create_fiscal_period, create_journal_entry, get_trial_balance,
+        list_chart_accounts, list_fiscal_periods, list_journal_entries, post_journal_entry,
+    },
     auth::{
         create_user, deactivate_user, get_current_user, list_users, login, logout, update_user,
         SessionStore,
@@ -122,6 +126,14 @@ pub fn run() {
             get_db_info,
             login,
             logout,
+            list_chart_accounts,
+            create_chart_account,
+            list_fiscal_periods,
+            create_fiscal_period,
+            create_journal_entry,
+            post_journal_entry,
+            list_journal_entries,
+            get_trial_balance,
             get_current_user,
             list_users,
             create_user,
