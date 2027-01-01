@@ -253,13 +253,18 @@ async fn validate_database(path: &Path) -> Result<(), AppError> {
         pool.close().await;
         return Err(AppError::new("INVALID_SQLITE_BACKUP", "قاعدة البيانات المستوردة غير سليمة", &integrity));
     }
-    for required in ["settings", "users", "customers", "items", "invoices"] {
+    for required in ["settings", "users", "customers", "items", "invoices", "_sqlx_migrations"] {
         let exists: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?")
             .bind(required).fetch_one(&pool).await?;
         if exists == 0 {
             pool.close().await;
             return Err(AppError::new("INVALID_SQLITE_BACKUP", "ملف SQLite لا يحتوي جداول حسابك الأساسية", &format!("Missing required table: {required}")));
         }
+    }
+    let foreign_key_violations = sqlx::query("PRAGMA foreign_key_check").fetch_all(&pool).await?;
+    if !foreign_key_violations.is_empty() {
+        pool.close().await;
+        return Err(AppError::new("INVALID_SQLITE_BACKUP", "قاعدة البيانات تحتوي علاقات غير سليمة", "SQLite foreign_key_check failed"));
     }
     pool.close().await;
     Ok(())
@@ -294,7 +299,7 @@ pub async fn import_json(pool: &DbPool, current_db_path: &Path, source: &Path, b
         return Err(AppError::new("UNSUPPORTED_JSON_BACKUP", "صيغة نسخة JSON غير مدعومة", "Unsupported JSON backup format, version or application"));
     }
     let mut seen_tables = std::collections::HashSet::new();
-    for required in ["settings", "users", "customers", "items", "invoices"] {
+    for required in ["settings", "users", "customers", "items", "invoices", "_sqlx_migrations"] {
         if !backup.tables.iter().any(|table| table.name == required) {
             return Err(AppError::new("INVALID_JSON_BACKUP", "نسخة JSON لا تحتوي جداول حسابك الأساسية", &format!("Missing table: {required}")));
         }
