@@ -94,9 +94,11 @@ jobs:
           New-NetFirewallRule -DisplayName $ruleName -Program $exe -Direction Outbound -Action Block -RemoteAddress Internet -Profile Any | Out-Null
           $process = $null
           try {
-            & $exe --verify-local-runtime
-            if ($LASTEXITCODE -ne 0) {
-              throw "SQLite offline runtime verification failed with exit code $LASTEXITCODE."
+            # The release EXE uses the Windows GUI subsystem, so invoke it through
+            # Start-Process and read the completed process ExitCode explicitly.
+            $verification = Start-Process -FilePath $exe -ArgumentList "--verify-local-runtime" -Wait -PassThru
+            if ($verification.ExitCode -ne 0) {
+              throw "SQLite offline runtime verification failed with exit code $($verification.ExitCode)."
             }
 
             $process = Start-Process -FilePath $exe -PassThru
