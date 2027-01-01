@@ -1,0 +1,45 @@
+{
+  "product": "Hesabak ERP",
+  "display_name_ar": "حسابك ERP",
+  "version": "0.2.0-local-enterprise-foundation",
+  "desktop": "Tauri 2 / Windows",
+  "frontend": "React 19 / TypeScript / Vite",
+  "local_engine": "Rust",
+  "database": "SQLite local / WAL / SQLx migrations",
+  "offline_runtime_required": true,
+  "dashboard_financial_kpis_specified": true,
+  "windows_exe_built": false,
+  "windows_exe_tested": false,
+  "manual_github_upload": true,
+  "project_structure_documented": true,
+  "cloud_runtime_dependency": false,
+  "postgresql_runtime_dependency": false,
+  "docker_runtime_dependency": false,
+  "new_migrations": [
+    "0003_enterprise_modules.sql"
+  ],
+  "new_database_domains": [
+    "branches",
+    "employees",
+    "attendance",
+    "payroll",
+    "fixed_assets",
+    "depreciation",
+    "tax",
+    "audit_logs",
+    "notifications"
+  ],
+  "new_ui_routes": [
+    "accounting",
+    "branches",
+    "assets",
+    "hr",
+    "payroll",
+    "tax",
+    "audit",
+    "notifications"
+  ],
+  "frontend_build_tested": false,
+  "automated_tests_run": false,
+  "status_note_ar": "تمت إضافة أساس قاعدة البيانات المحلي ومسارات الوحدات. الشاشات التعريفية لا تعني اكتمال خدمات CRUD أو الترحيل المحاسبي. تعذر تثبيت اعتماديات npm في بيئة التنفيذ، لذلك لم يتم تأكيد بناء الواجهة أو اختبار EXE."
+}
