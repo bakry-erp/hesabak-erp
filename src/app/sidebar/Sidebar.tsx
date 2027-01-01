@@ -120,18 +120,34 @@ export function Sidebar() {
         ))}
       </nav>
 
-      <div className="border-t border-sidebar-border px-6 py-5">
+      <div className="border-t border-sidebar-border px-5 py-4">
         <p className="text-sm font-medium">{user?.name ?? "مستخدم النظام"}</p>
         <p className="mt-1 text-xs text-muted-foreground">
           {user?.username ?? "الفرع الرئيسي"}
         </p>
         <button
           type="button"
-          className="mt-4 text-sm font-medium text-sidebar-primary transition-colors hover:text-sidebar-primary/80"
+          className="mt-3 text-sm font-medium text-sidebar-primary transition-colors hover:text-sidebar-primary/80"
           onClick={logout}
         >
           تسجيل الخروج
         </button>
+        <div className="mt-4 border-t border-sidebar-border/70 pt-3 text-center">
+          <p className="text-[11px] text-muted-foreground">تطوير</p>
+          <p className="text-xs font-semibold">Hossam Hamaki</p>
+          <p dir="ltr" className="mt-1 text-xs text-muted-foreground">01105353506</p>
+          <details className="mt-2 text-right">
+            <summary className="cursor-pointer list-none text-center text-xs text-sidebar-primary hover:underline">
+              الإصدار 0.1.0 · تفاصيل التحديث
+            </summary>
+            <div className="mt-2 rounded-lg bg-sidebar-accent/70 p-2 text-[11px] leading-5 text-sidebar-foreground/80">
+              <p className="font-semibold">آخر تحديث على فرع التطوير</p>
+              <p>تحسين حفظ الثيم عند إعادة التشغيل والتنقل.</p>
+              <p>إضافة مكتبة أيقونات المنشآت وربطها بالإعدادات والقائمة الجانبية.</p>
+              <p>إخفاء كلمة المرور الافتراضية من شاشة الدخول.</p>
+            </div>
+          </details>
+        </div>
       </div>
     </aside>
   );
