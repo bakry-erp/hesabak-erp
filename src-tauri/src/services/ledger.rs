@@ -182,8 +182,8 @@ pub async fn post_balanced_entry(
 
 fn payment_account(method: &str) -> (&'static str, &'static str) {
     match method {
-        "card" | "bank" | "transfer" => ("1210", "الحساب البنكي الرئيسي"),
-        "split" => ("1220", "متحصلات إلكترونية قيد التسوية"),
+        "bank" | "transfer" => ("1210", "الحساب البنكي الرئيسي"),
+        "card" | "split" => ("1220", "متحصلات إلكترونية قيد التسوية"),
         _ => ("1110", "الخزينة الرئيسية"),
     }
 }
