@@ -43,8 +43,11 @@ jobs:
       - name: Verify local SQLite schema
         run: python scripts/verify-local-schema.py
 
+      - name: Normalize Tauri icons
+        run: npm run tauri -- icon src-tauri/icons/icon.png --output src-tauri/icons
+
       - name: Build Windows desktop installer
-        run: npm run tauri -- build --bundles msi
+        run: npm run tauri -- build --bundles msi --verbose
 
       - name: Verify Windows outputs
         shell: pwsh
