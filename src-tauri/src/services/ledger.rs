@@ -319,8 +319,8 @@ pub async fn post_purchase_invoice_as(
     created_by: Option<i64>,
     source_type: &str,
 ) -> Result<(), AppError> {
-    let invoice: (String, i64, i64, i64, i64, String) = sqlx::query_as(
-        "SELECT DATE(created_at),subtotal_millieme,discount_millieme,total_millieme,paid_millieme,payment_method
+    let invoice: (String, i64, i64, i64, i64, String, Option<i64>) = sqlx::query_as(
+        "SELECT DATE(created_at),subtotal_millieme,discount_millieme,total_millieme,paid_millieme,payment_method,supplier_id
          FROM purchase_invoices WHERE id=?",
     )
     .bind(purchase_id)
@@ -350,9 +350,14 @@ pub async fn post_purchase_invoice_as(
     }
     let payable = invoice.3 - invoice.4;
     if payable > 0 {
+        let (payable_code, payable_name) = if invoice.6.is_some() {
+            ("2100", "الموردون")
+        } else {
+            ("2400", "التزامات مشتريات غير مسندة")
+        };
         lines.push(PostingLine {
-            account_code: "2100",
-            account_name: "الموردون",
+            account_code: payable_code,
+            account_name: payable_name,
             account_type: "liability",
             debit_millieme: 0,
             credit_millieme: payable,
@@ -408,7 +413,7 @@ pub async fn post_sales_return(
             lines.push(PostingLine {
                 account_code: "4200",
                 account_name: "مردودات وخصومات المبيعات",
-                account_type: "expense",
+                account_type: "revenue",
                 debit_millieme: base_return,
                 credit_millieme: 0,
             });
