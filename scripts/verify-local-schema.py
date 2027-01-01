@@ -13,7 +13,8 @@ for path in sorted(MIGRATIONS.glob("*.sql")):
 required = {
     "branches", "employees", "attendance_records", "payroll_runs", "payroll_slips",
     "fixed_assets", "asset_depreciations", "tax_codes", "tax_periods", "audit_logs", "notifications",
-    "chart_of_accounts", "journal_entries", "journal_lines",
+    "chart_of_accounts", "journal_entries", "journal_lines", "warehouses", "warehouse_stock",
+    "stock_transfers", "stock_transfer_items", "stock_count_sessions", "stock_count_lines",
 }
 actual = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
 missing = required - actual
@@ -25,8 +26,8 @@ assert conn.execute("SELECT COUNT(*) FROM chart_of_accounts").fetchone()[0] >= 1
 assert conn.execute("SELECT COUNT(*) FROM warehouses WHERE is_main=1").fetchone()[0] == 1
 conn.execute("INSERT INTO fiscal_periods(name,starts_on,ends_on) VALUES('FY test','2027-01-01','2027-12-31')")
 period_id = conn.execute("SELECT id FROM fiscal_periods").fetchone()[0]
-conn.execute("INSERT INTO chart_of_accounts(code,name_ar,account_type) VALUES('1000','الصندوق','asset')")
-conn.execute("INSERT INTO chart_of_accounts(code,name_ar,account_type) VALUES('3000','رأس المال','equity')")
+conn.execute("INSERT INTO chart_of_accounts(code,name_ar,account_type) VALUES('TEST-A','الصندوق','asset')")
+conn.execute("INSERT INTO chart_of_accounts(code,name_ar,account_type) VALUES('TEST-E','رأس المال','equity')")
 conn.execute("INSERT INTO journal_entries(entry_no,entry_date,description,period_id) VALUES('TEST-1','2027-01-01','اختبار',?)", (period_id,))
 entry_id = conn.execute("SELECT id FROM journal_entries").fetchone()[0]
 accounts = [r[0] for r in conn.execute("SELECT id FROM chart_of_accounts ORDER BY id")]
