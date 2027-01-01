@@ -147,8 +147,10 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), AppError> {
     Ok(())
 }
 
-fn bind_value(query: sqlx::query::Query<'_, sqlx::Sqlite, sqlx::sqlite::SqliteArguments<'_>>, value: &Value)
-    -> sqlx::query::Query<'_, sqlx::Sqlite, sqlx::sqlite::SqliteArguments<'_>>
+fn bind_value<'q>(
+    query: sqlx::query::Query<'q, sqlx::Sqlite, sqlx::sqlite::SqliteArguments<'q>>,
+    value: &Value,
+) -> sqlx::query::Query<'q, sqlx::Sqlite, sqlx::sqlite::SqliteArguments<'q>>
 {
     match value {
         Value::Null => query.bind(Option::<String>::None),
@@ -288,10 +290,19 @@ pub async fn import_json(pool: &DbPool, current_db_path: &Path, source: &Path, b
         .map_err(|error| io_error("JSON_IMPORT_FAILED", "تعذر قراءة ملف JSON", error))?;
     let backup: JsonDatabaseBackup = serde_json::from_slice(&bytes)
         .map_err(|error| io_error("INVALID_JSON_BACKUP", "ملف JSON غير صالح أو ليس نسخة حسابك الاحتياطية", error))?;
-    if backup.format != JSON_BACKUP_FORMAT || backup.format_version != JSON_BACKUP_VERSION {
-        return Err(AppError::new("UNSUPPORTED_JSON_BACKUP", "صيغة نسخة JSON غير مدعومة", "Unsupported JSON backup format or version"));
+    if backup.format != JSON_BACKUP_FORMAT || backup.format_version != JSON_BACKUP_VERSION || backup.application != "Hesabak ERP" {
+        return Err(AppError::new("UNSUPPORTED_JSON_BACKUP", "صيغة نسخة JSON غير مدعومة", "Unsupported JSON backup format, version or application"));
+    }
+    let mut seen_tables = std::collections::HashSet::new();
+    for required in ["settings", "users", "customers", "items", "invoices"] {
+        if !backup.tables.iter().any(|table| table.name == required) {
+            return Err(AppError::new("INVALID_JSON_BACKUP", "نسخة JSON لا تحتوي جداول حسابك الأساسية", &format!("Missing table: {required}")));
+        }
     }
     for table in &backup.tables {
+        if !seen_tables.insert(table.name.clone()) {
+            return Err(AppError::new("INVALID_JSON_BACKUP", "ملف JSON يحتوي جدولًا مكررًا", &table.name));
+        }
         if table.name.is_empty() || table.name.len() > 128 || table.name.contains('\0') {
             return Err(AppError::new("INVALID_JSON_BACKUP", "اسم جدول غير صالح داخل النسخة", "Invalid table identifier"));
         }
