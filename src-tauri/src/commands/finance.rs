@@ -75,7 +75,7 @@ async fn create_expense_impl_as(
     )
     .bind(amount_millieme)
     .bind(category_id)
-    .bind(description)
+    .bind(description.clone())
     .bind(session_id)
     .bind(created_by)
     .execute(&mut *tx)
