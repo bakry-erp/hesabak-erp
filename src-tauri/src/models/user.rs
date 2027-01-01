@@ -5,6 +5,7 @@ pub struct User {
     pub username: String,
     pub role: String,
     pub is_active: i64,
+    pub must_change_password: i64,
     pub created_at: String,
 }
 
@@ -16,6 +17,7 @@ pub struct UserWithPassword {
     pub password_hash: String,
     pub role: String,
     pub is_active: i64,
+    pub must_change_password: i64,
     pub created_at: String,
 }
 
@@ -27,6 +29,7 @@ impl From<UserWithPassword> for User {
             username: value.username,
             role: value.role,
             is_active: value.is_active,
+            must_change_password: value.must_change_password,
             created_at: value.created_at,
         }
     }
