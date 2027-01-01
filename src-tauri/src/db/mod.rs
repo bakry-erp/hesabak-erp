@@ -42,8 +42,10 @@ pub async fn init_db() -> Result<DbPool, sqlx::Error> {
                             "Database at {:?} failed to initialize ({error}); preserved a backup at {:?} and starting fresh.",
                             path, backup
                         );
-                        let pool = initialize_pool(&path).await?;
-                        return Ok(pool);
+                        eprintln!(
+                            "Startup stopped to prevent silently opening a fresh empty database. Restore the preserved backup or repair the migration before retrying."
+                        );
+                        return Err(error);
                     }
                     Err(backup_error) => {
                         eprintln!(
@@ -127,13 +129,7 @@ async fn ensure_default_admin(pool: &DbPool) -> Result<(), sqlx::Error> {
         .fetch_one(pool)
         .await?;
 
-    let (admin_count,): (i64,) = sqlx::query_as(
-        "SELECT COUNT(*) FROM users WHERE username = 'admin'",
-    )
-    .fetch_one(pool)
-    .await?;
-
-    if user_count == 0 || admin_count == 0 {
+    if user_count == 0 {
         let password_hash = hash_password("admin123")
             .map_err(|error| sqlx::Error::Io(io::Error::new(io::ErrorKind::Other, error.message_en)))?;
 
@@ -149,7 +145,7 @@ async fn ensure_default_admin(pool: &DbPool) -> Result<(), sqlx::Error> {
         .execute(pool)
         .await?;
 
-        println!("Default admin created: username=admin password=admin123");
+        println!("Default admin account created. Change its password after first sign-in.");
     }
 
     Ok(())

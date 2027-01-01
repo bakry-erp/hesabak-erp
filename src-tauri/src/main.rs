@@ -2,5 +2,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-    safqah_lib::run()
+    hesabak_erp_lib::run()
 }

@@ -1,3 +1,4 @@
+pub mod accounting;
 pub mod auth;
 pub mod backup;
 pub mod customers;
@@ -13,6 +14,7 @@ pub mod sessions;
 pub mod suppliers;
 pub mod sales;
 pub mod util;
+pub mod warehouses;
 
 use serde_json::Value;
 

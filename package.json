@@ -12,7 +12,7 @@
     "verify:pos": "vite build && node scripts/verify-pos-barcode.mjs",
     "verify:smoke": "vite build && node scripts/smoke-e2e.mjs",
     "tauri": "tauri",
-    "copy-icons": "cp -R src-tauri/icons public/icons || true",
+    "copy-icons": "node scripts/copy-icons.mjs",
     "postinstall": "npm run copy-icons",
     "verify:schema": "python scripts/verify-local-schema.py"
   },

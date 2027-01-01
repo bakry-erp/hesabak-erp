@@ -27,9 +27,18 @@ const featurePermissions: Record<string, Role[]> = {
   pos: ["admin", "cashier", "accountant"],
   items: ["admin", "cashier"],
   inventory: ["admin", "cashier"],
+  accounting: ["admin", "accountant"],
+  branches: ["admin"],
+  assets: ["admin", "accountant"],
+  hr: ["admin"],
+  payroll: ["admin", "accountant"],
+  tax: ["admin", "accountant"],
+  audit: ["admin"],
+  notifications: ["admin", "accountant", "cashier"],
+  warehouses: ["admin", "cashier"],
 };
 
-const TOKEN_STORAGE_KEY = "safqah.auth.token";
+const TOKEN_STORAGE_KEY = "hesabak.auth.token";
 
 function readStoredToken(): string | null {
   try {

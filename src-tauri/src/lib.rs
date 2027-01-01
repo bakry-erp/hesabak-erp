@@ -8,6 +8,15 @@ use serde::Serialize;
 use tauri::{Manager, State};
 
 use commands::{
+    accounting::{
+        create_chart_account, create_fiscal_period, create_journal_entry, get_trial_balance,
+        list_chart_accounts, list_fiscal_periods, list_journal_entries, post_journal_entry,
+    },
+    warehouses::{
+        create_warehouse, list_warehouses, list_warehouse_stock, list_stock_transfers, transfer_stock,
+        create_stock_count, list_stock_counts, get_stock_count_lines,
+        set_stock_count_quantity, post_stock_count,
+    },
     auth::{
         create_user, deactivate_user, get_current_user, list_users, login, logout, update_user,
         SessionStore,
@@ -122,6 +131,24 @@ pub fn run() {
             get_db_info,
             login,
             logout,
+            list_warehouses,
+            create_warehouse,
+            list_warehouse_stock,
+            transfer_stock,
+            list_stock_transfers,
+            create_stock_count,
+            list_stock_counts,
+            get_stock_count_lines,
+            set_stock_count_quantity,
+            post_stock_count,
+            list_chart_accounts,
+            create_chart_account,
+            list_fiscal_periods,
+            create_fiscal_period,
+            create_journal_entry,
+            post_journal_entry,
+            list_journal_entries,
+            get_trial_balance,
             get_current_user,
             list_users,
             create_user,

@@ -6,6 +6,11 @@ on:
     branches:
       - dev
       - main
+      - "feature/**"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: true
 
 jobs:
   frontend:
@@ -28,6 +33,9 @@ jobs:
 
       - name: Run tests
         run: npm test
+
+      - name: Verify local SQLite schema
+        run: python scripts/verify-local-schema.py
 
   rust:
     runs-on: ubuntu-22.04
@@ -60,6 +68,9 @@ jobs:
         run: |
           npm ci
           npm run build
+
+      - name: Normalize Tauri icons
+        run: npm run tauri -- icon src-tauri/icons/icon.png --output src-tauri/icons
 
       - name: Run Rust tests
         working-directory: src-tauri

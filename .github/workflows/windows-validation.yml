@@ -1,0 +1,71 @@
+name: Windows Desktop Validation
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+      - dev
+      - "feature/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  windows-msi:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Run frontend tests
+        run: npm test
+
+      - name: Verify local SQLite schema
+        run: python scripts/verify-local-schema.py
+
+      - name: Normalize Tauri icons
+        run: npm run tauri -- icon src-tauri/icons/icon.png --output src-tauri/icons
+
+      - name: Build Windows desktop installer
+        run: npm run tauri -- build --bundles msi --verbose
+
+      - name: Verify Windows outputs
+        shell: pwsh
+        run: |
+          $msi = Get-ChildItem "src-tauri/target/release/bundle/msi" -Filter "*.msi" -ErrorAction SilentlyContinue
+          if (-not $msi -or $msi.Count -eq 0) {
+            throw "Windows MSI installer was not produced."
+          }
+          if (-not (Test-Path "src-tauri/target/release/hesabak_erp.exe")) {
+            throw "Hesabak ERP desktop executable was not produced."
+          }
+
+      - name: Upload Windows build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: hesabak-windows-x64
+          path: |
+            src-tauri/target/release/bundle/msi/*.msi
+            src-tauri/target/release/hesabak_erp.exe
+          if-no-files-found: error
+          retention-days: 14

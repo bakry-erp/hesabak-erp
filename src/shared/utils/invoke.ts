@@ -11,7 +11,7 @@ type BackendAppErrorShape = {
 
 const IPC_FAILURE_MESSAGE = "تعذر الاتصال بالنظام — يرجى إعادة تشغيل البرنامج";
 
-const TOKEN_STORAGE_KEY = "safqah.auth.token";
+const TOKEN_STORAGE_KEY = "hesabak.auth.token";
 
 // Every backend command (outside the login/setup flow) verifies the session
 // token and the caller's role — route guards in the UI are convenience only.

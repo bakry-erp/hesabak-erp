@@ -18,6 +18,7 @@ import {
   Truck,
   Users,
   Wallet,
+  Warehouse,
 } from "lucide-react";
 import { NavLink } from "react-router-dom";
 
@@ -50,14 +51,15 @@ const navItems: NavItem[] = [
   { to: "/finance", label: "المالية", icon: Wallet, feature: "finance" },
   { to: "/reports", label: "التقارير", icon: BarChart3, feature: "reports" },
   { to: "/settings", label: "الإعدادات", icon: Settings, feature: "settings" },
-  { to: "/accounting", label: "المحاسبة العامة", icon: BookOpen },
-  { to: "/branches", label: "الفروع", icon: GitBranch },
-  { to: "/assets", label: "الأصول الثابتة", icon: Landmark },
-  { to: "/hr", label: "الموارد البشرية", icon: UsersRound },
-  { to: "/payroll", label: "الرواتب", icon: Banknote },
-  { to: "/tax", label: "الضرائب", icon: ReceiptText },
-  { to: "/audit", label: "سجل المراجعة", icon: ShieldCheck },
-  { to: "/notifications", label: "التنبيهات", icon: Bell },
+  { to: "/accounting", label: "المحاسبة العامة", icon: BookOpen, feature: "accounting" },
+  { to: "/branches", label: "الفروع", icon: GitBranch, feature: "branches" },
+  { to: "/assets", label: "الأصول الثابتة", icon: Landmark, feature: "assets" },
+  { to: "/hr", label: "الموارد البشرية", icon: UsersRound, feature: "hr" },
+  { to: "/payroll", label: "الرواتب", icon: Banknote, feature: "payroll" },
+  { to: "/tax", label: "الضرائب", icon: ReceiptText, feature: "tax" },
+  { to: "/audit", label: "سجل المراجعة", icon: ShieldCheck, feature: "audit" },
+  { to: "/notifications", label: "التنبيهات", icon: Bell, feature: "notifications" },
+  { to: "/warehouses", label: "المخازن والتحويلات", icon: Warehouse, feature: "warehouses" },
 ];
 
 export function Sidebar() {
@@ -73,7 +75,7 @@ export function Sidebar() {
     <aside className="fixed inset-y-0 right-0 z-20 flex w-[240px] flex-col border-l border-sidebar-border bg-sidebar text-sidebar-foreground">
       <div className="border-b border-sidebar-border px-6 py-6">
         <h1 className="text-xl font-semibold tracking-tight">
-          نظام نقطة البيع
+          حسابك ERP
         </h1>
         {user ? (
           <p className="mt-2 text-xs text-sidebar-foreground/70">

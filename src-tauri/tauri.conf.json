@@ -41,6 +41,11 @@
     ],
     "resources": [
       "resources/fonts/Amiri-Regular.ttf"
-    ]
+    ],
+    "windows": {
+      "wix": {
+        "language": "ar-SA"
+      }
+    }
   }
 }

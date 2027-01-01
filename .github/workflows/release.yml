@@ -54,9 +54,9 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           tagName: ${{ github.ref_name }}
-          releaseName: "Safqah POS v__VERSION__"
+          releaseName: "Hesabak ERP v__VERSION__"
           releaseBody: |
-            ## نظام نقطة البيع — صفقة
+            ## حسابك ERP — برنامج المحاسبة وإدارة الأعمال
 
             ### التثبيت
             - **Windows**: تحميل ملف `.msi`
