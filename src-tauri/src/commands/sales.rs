@@ -474,6 +474,13 @@ async fn insert_sale_invoice_items(
     validated_items: &[ActiveItem],
 ) -> Result<(), AppError> {
     for (item, active_item) in items.iter().zip(validated_items.iter()) {
+        let unit_cost_millieme: i64 = sqlx::query_scalar(
+            "SELECT CASE WHEN average_cost_millieme > 0 THEN average_cost_millieme ELSE buy_price_millieme END FROM items WHERE id=?",
+        )
+        .bind(active_item.id)
+        .fetch_one(&mut **tx)
+        .await?;
+
         sqlx::query(
             r#"
             INSERT INTO invoice_items (
@@ -484,9 +491,10 @@ async fn insert_sale_invoice_items(
               qty,
               unit_price_millieme,
               discount_millieme,
-              total_millieme
+              total_millieme,
+              unit_cost_millieme
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             "#,
         )
         .bind(invoice_id)
@@ -497,6 +505,7 @@ async fn insert_sale_invoice_items(
         .bind(item.unit_price_millieme)
         .bind(item.discount_millieme)
         .bind(compute_line_total(item))
+        .bind(unit_cost_millieme)
         .execute(&mut **tx)
         .await?;
     }
