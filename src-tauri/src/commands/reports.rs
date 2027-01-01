@@ -480,6 +480,13 @@ async fn report_financial_overview_impl(
           FROM chart_of_accounts child
           JOIN sales_tree parent ON child.parent_id = parent.id
         ),
+        contra_sales_tree(id) AS (
+          SELECT id FROM chart_of_accounts WHERE code = '4200'
+          UNION ALL
+          SELECT child.id
+          FROM chart_of_accounts child
+          JOIN contra_sales_tree parent ON child.parent_id = parent.id
+        ),
         cogs_tree(id) AS (
           SELECT id FROM chart_of_accounts WHERE code = '5000'
           UNION ALL
@@ -537,13 +544,16 @@ async fn report_financial_overview_impl(
               JOIN chart_of_accounts a ON a.id = b.account_id
               WHERE a.account_type = 'revenue'
                 AND a.id IN (SELECT id FROM sales_tree)
+                AND a.id NOT IN (SELECT id FROM contra_sales_tree)
             ), 0) AS gross_sales_revenue_millieme,
             COALESCE((
               SELECT SUM(b.debits - b.credits)
               FROM period_balances b
               JOIN chart_of_accounts a ON a.id = b.account_id
-              WHERE a.account_type = 'expense'
-                AND a.id IN (SELECT id FROM sales_tree)
+              WHERE (
+                a.id IN (SELECT id FROM contra_sales_tree)
+                OR (a.account_type = 'expense' AND a.id IN (SELECT id FROM sales_tree))
+              )
             ), 0) AS sales_returns_discounts_millieme,
             COALESCE((
               SELECT SUM(b.debits - b.credits)
@@ -691,7 +701,7 @@ mod financial_overview_tests {
             "INSERT INTO chart_of_accounts(id,code,account_type,parent_id) VALUES
              (1,'4000','revenue',NULL),
              (2,'4100','revenue',1),
-             (3,'4200','expense',1),
+             (3,'4200','revenue',1),
              (4,'5000','expense',NULL),
              (5,'6000','expense',NULL),
              (6,'6100','expense',5),
