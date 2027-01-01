@@ -1,4 +1,8 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+
 import type { InvoicePrintData } from "@/modules/sales/types";
+import { businessIcons } from "@/shared/components/BusinessIcon";
 import { formatEGP } from "@/shared/utils/money";
 
 /**
@@ -7,6 +11,11 @@ import { formatEGP } from "@/shared/utils/money";
  * place. Pair with `printHtml` from `@/shared/utils/printHtml` to send it to print.
  */
 export function buildInvoicePrintHtml(data: InvoicePrintData): string {
+  const selectedBusinessIcon = businessIcons.find((entry) => entry.name === data.shop.shopIconName) ?? businessIcons[0];
+  const businessIconHtml = selectedBusinessIcon
+    ? renderToStaticMarkup(createElement(selectedBusinessIcon.icon, { width: 28, height: 28, strokeWidth: 1.8 }))
+    : "";
+
   const itemsHtml = data.items
     .map(
       (item) => `
@@ -26,7 +35,9 @@ export function buildInvoicePrintHtml(data: InvoicePrintData): string {
           <style>
             body{font-family:'Segoe UI',Tahoma,Arial;padding:20px;margin:0;direction:rtl}
             .header{text-align:center;margin-bottom:16px}
-            .header h1{margin:0;font-size:18px}
+            .brand{display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:4px}
+            .brand h1{margin:0;font-size:18px}
+            .brand svg{flex:none}
             .header p{margin:2px 0;font-size:13px;color:#555}
             table{width:100%;border-collapse:collapse;margin:12px 0;font-size:13px}
             th{background:#f5f5f5;padding:6px 8px;border-bottom:2px solid #ddd;text-align:right}
@@ -37,7 +48,7 @@ export function buildInvoicePrintHtml(data: InvoicePrintData): string {
           </style></head>
           <body>
             <div class="header">
-              <h1>${data.shop.shopName}</h1>
+              <div class="brand">${businessIconHtml}<h1>${data.shop.shopName}</h1></div>
               ${data.shop.shopAddress ? `<p>${data.shop.shopAddress}</p>` : ""}
               ${data.shop.shopPhone ? `<p>${data.shop.shopPhone}</p>` : ""}
               <p>رقم الفاتورة: ${data.invoiceNumber}</p>
