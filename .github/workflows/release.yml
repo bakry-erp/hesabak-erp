@@ -1,74 +1,99 @@
-name: Release
+name: Publish Windows Release
 
 on:
   push:
-    tags:
-      - "v*"
+    branches:
+      - main
 
-# rustc 1.99.0 ICEs when Cargo auto-adds -C strip=debuginfo to release builds
-# of the gtk/webkit2gtk graph (see docs/debugging-notes.md).
+permissions:
+  contents: write
+
+concurrency:
+  group: hesabak-release-${{ github.ref }}
+  cancel-in-progress: false
+
 env:
   CARGO_PROFILE_RELEASE_STRIP: none
 
 jobs:
   release:
-    permissions:
-      contents: write
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: ubuntu-22.04
-            args: "--bundles deb,rpm"
-          - platform: windows-latest
-            args: ""
-          - platform: macos-latest
-            args: "--target universal-apple-darwin"
-
-    runs-on: ${{ matrix.platform }}
+    if: contains(github.event.head_commit.message, '[publish-release]')
+    runs-on: windows-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v4
 
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
           node-version: 20
 
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@1.99.0
-        with:
-          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
-
-      - name: Install Linux dependencies
-        if: matrix.platform == 'ubuntu-22.04'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
 
       - name: Install frontend dependencies
         run: npm ci
 
-      - uses: tauri-apps/tauri-action@v0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build frontend
+        run: npm run build
+
+      - name: Run frontend tests
+        run: npm test
+
+      - name: Verify local SQLite schema
+        run: python scripts/verify-local-schema.py
+
+      - name: Normalize Tauri icons
+        run: npm run tauri -- icon src-tauri/icons/icon.png --output src-tauri/icons
+
+      - name: Run Rust tests
+        working-directory: src-tauri
+        run: cargo test
+
+      - name: Build Windows desktop installer
+        run: npm run tauri -- build --bundles msi
+
+      - name: Verify Windows outputs
+        shell: pwsh
+        run: |
+          $msi = Get-ChildItem "src-tauri/target/release/bundle/msi" -Filter "*.msi" -ErrorAction SilentlyContinue
+          if (-not $msi -or $msi.Count -eq 0) {
+            throw "Windows MSI installer was not produced."
+          }
+          if (-not (Test-Path "src-tauri/target/release/hesabak_erp.exe")) {
+            throw "Hesabak ERP desktop executable was not produced."
+          }
+
+      - name: Read app version
+        id: app
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "tag=v$version" >> $env:GITHUB_OUTPUT
+
+      - name: Publish MSI and EXE to GitHub Releases
+        uses: softprops/action-gh-release@v3
         with:
-          tagName: ${{ github.ref_name }}
-          releaseName: "Hesabak ERP v__VERSION__"
-          releaseBody: |
-            ## حسابك ERP — برنامج المحاسبة وإدارة الأعمال
+          tag_name: ${{ steps.app.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: حسابك ERP v${{ steps.app.outputs.version }}
+          body: |
+            ## حسابك ERP
 
-            ### التثبيت
-            - **Windows**: تحميل ملف `.msi`
-            - **macOS**: تحميل ملف `.dmg`
-            - **Linux (Ubuntu/Debian)**: تحميل ملف `.deb`
-            - **Linux (Fedora/RHEL)**: تحميل ملف `.rpm`
+            إصدار Windows x64 من برنامج المحاسبة وإدارة الأعمال، يعمل محليًا باستخدام SQLite.
 
-            ### بيانات الدخول الافتراضية
-            - المستخدم: `admin`
-            - كلمة المرور: `admin123`
+            ### ملفات الإصدار
+            - مثبت Windows بصيغة MSI.
+            - ملف التطبيق التنفيذي EXE.
 
-            > ⚠️ غيّر كلمة المرور فور التثبيت
-          releaseDraft: true
+            غيّر بيانات الدخول الافتراضية فور أول تشغيل.
+          files: |
+            src-tauri/target/release/bundle/msi/*.msi
+            src-tauri/target/release/hesabak_erp.exe
+          fail_on_unmatched_files: true
+          generate_release_notes: true
+          make_latest: true
+          draft: false
           prerelease: false
-          args: ${{ matrix.args }}
