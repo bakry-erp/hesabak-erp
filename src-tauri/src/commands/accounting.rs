@@ -1,6 +1,6 @@
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
-use sqlx::{FromRow, Sqlite, SqlitePool};
+use sqlx::{FromRow, SqlitePool};
 use tauri::State;
 
 use crate::{
@@ -295,7 +295,7 @@ pub async fn create_journal_entry(
     token: Option<String>,
     payload: CreateJournalEntryPayload,
 ) -> Result<i64, AppError> {
-    guard::require_role(&sessions, &pool, token, guard::ADMIN_OR_ACCOUNTANT).await?;
+    let current_user = guard::require_role(&sessions, &pool, token, guard::ADMIN_OR_ACCOUNTANT).await?;
     let description = payload.description.trim();
     if description.is_empty() {
         return Err(AppError::validation("وصف القيد مطلوب"));
@@ -319,7 +319,7 @@ pub async fn create_journal_entry(
     .bind(&payload.entry_date)
     .bind(description)
     .bind(payload.period_id)
-    .bind(1_i64)
+    .bind(current_user.id)
     .execute(&mut *tx)
     .await?;
     let entry_id = result.last_insert_rowid();
@@ -464,15 +464,21 @@ pub async fn get_trial_balance(
 
     let rows = sqlx::query_as::<_, (i64, String, String, String, i64, i64)>(
         "SELECT a.id, a.code, a.name_ar, a.account_type,
-                COALESCE(SUM(jl.debit_millieme),0),
-                COALESCE(SUM(jl.credit_millieme),0)
+                COALESCE(totals.total_debit_millieme,0),
+                COALESCE(totals.total_credit_millieme,0)
          FROM chart_of_accounts a
-         LEFT JOIN journal_lines jl ON jl.account_id = a.id
-         LEFT JOIN journal_entries je ON je.id = jl.journal_entry_id AND je.status = 'posted'
-              AND (? IS NULL OR je.entry_date >= ?)
-              AND (? IS NULL OR je.entry_date <= ?)
+         LEFT JOIN (
+             SELECT jl.account_id,
+                    SUM(jl.debit_millieme) AS total_debit_millieme,
+                    SUM(jl.credit_millieme) AS total_credit_millieme
+             FROM journal_lines jl
+             INNER JOIN journal_entries je ON je.id = jl.journal_entry_id
+             WHERE je.status = 'posted'
+               AND (? IS NULL OR je.entry_date >= ?)
+               AND (? IS NULL OR je.entry_date <= ?)
+             GROUP BY jl.account_id
+         ) totals ON totals.account_id = a.id
          WHERE a.is_active = 1
-         GROUP BY a.id, a.code, a.name_ar, a.account_type
          ORDER BY a.code ASC",
     )
     .bind(date_from.as_deref())
