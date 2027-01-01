@@ -255,6 +255,19 @@ mod tests {
         ))
     }
 
+    #[test]
+    fn production_backup_service_uses_the_application_database_path() {
+        let service = BackupService::new();
+        let database_path = crate::db::database_file_path()
+            .expect("application database path should resolve");
+
+        assert_eq!(service.db_path, database_path);
+        assert_eq!(
+            service.backup_dir,
+            database_path.parent().unwrap().join("backups")
+        );
+    }
+
     fn prepare_service() -> (BackupService, PathBuf) {
         let data_home = unique_temp_root();
         fs::create_dir_all(&data_home).expect("temp data dir should be writable");
