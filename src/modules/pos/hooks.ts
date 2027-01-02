@@ -22,8 +22,6 @@ export function usePosItems(query: string, categoryId: number | null) {
     queryFn: () =>
       searchPosItems({ query: query.trim() || null, categoryId }),
     staleTime: POS_STALE_TIME_MS,
-    refetchOnMount: "always",
-    refetchOnWindowFocus: true,
   });
 }
 

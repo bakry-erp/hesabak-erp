@@ -37,8 +37,12 @@ export function DeleteConfirmDialog({
       return invoke<boolean>("delete_item", { id: item.id }, { toast: false });
     },
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["items"] });
-      await queryClient.invalidateQueries({ queryKey: ["items-stats"] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["items"] }),
+        queryClient.invalidateQueries({ queryKey: ["items-stats"] }),
+        queryClient.invalidateQueries({ queryKey: ["pos-items"] }),
+        queryClient.invalidateQueries({ queryKey: ["dashboard"] }),
+      ]);
       toast.success("تم حذف الصنف بنجاح");
       onOpenChange(false);
     },

@@ -307,7 +307,12 @@ function CollectPaymentDialogInline({
         ["customer-ledger"],
         ["deferred-invoices"],
         ["customers"],
+        ["customer"],
         ["payments"],
+        ["invoices"],
+        ["invoice-stats"],
+        ["dashboard"],
+        ["dashboard-financial-overview"],
       );
 
       onOpenChange(false);

@@ -24,6 +24,7 @@ const SIDEBAR_WIDTH = 240;
 export function AppLayout() {
   const location = useLocation();
   const queryClient = useQueryClient();
+  const canViewFinancials = useAuthStore((state) => state.canAccess("reports"));
   const user = useAuthStore((state) => state.user);
   const [isBackingUp, setIsBackingUp] = useState(false);
   const backupInProgress = useRef(false);
@@ -33,10 +34,8 @@ export function AppLayout() {
   const [isFirstLaunch, setIsFirstLaunch] = useState<boolean | null>(null);
 
   useEffect(() => {
-    void Promise.allSettled([preloadAppRoutes(), preloadAppData(queryClient)]);
-  }, []);
-
-
+    void Promise.allSettled([preloadAppRoutes(), preloadAppData(queryClient, canViewFinancials)]);
+  }, [queryClient, canViewFinancials]);
 
   useEffect(() => {
     const handleKeyDown = async (event: KeyboardEvent) => {

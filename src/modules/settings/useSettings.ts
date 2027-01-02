@@ -86,7 +86,7 @@ export function mergeRawSettings(
   const storedName = cached?.shop_name?.trim();
   const databaseName = raw?.shop_name?.trim();
   const isDefaultName = (value: string | undefined) =>
-    !value || value === defaultSettings.shopName || value === "حسابك ERP";
+    !value || value === defaultSettings.shopName;
   // A transient/legacy default value returned by a stale read must not replace
   // a non-default business name that was already saved on this device.
   if (isDefaultName(databaseName) && !isDefaultName(storedName)) {

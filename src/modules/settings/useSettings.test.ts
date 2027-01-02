@@ -27,4 +27,12 @@ describe("shop name persistence", () => {
     expect(raw.shop_name).toBe("معرض البكري");
     expect(normalizeSettings(raw).shopName).toBe("معرض البكري");
   });
+
+  it("does not treat the product name as a placeholder business name", () => {
+    const merged = mergeRawSettings(
+      { shop_name: "حسابك ERP" },
+      { shop_name: "معرض البكري" },
+    );
+    expect(merged.shop_name).toBe("حسابك ERP");
+  });
 });

@@ -38,7 +38,7 @@ export function PartyPage({ kind }: { kind: PartyKind }) {
       invoke<Party[]>(`list_${kind}s`, {
         search: deferredSearch.trim() || null,
       }),
-    staleTime: 30 * 1000,
+    staleTime: Number.POSITIVE_INFINITY,
   });
 
   const parties = partiesQuery.data ?? [];
