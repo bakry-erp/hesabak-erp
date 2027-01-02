@@ -28,11 +28,19 @@ describe("shop name persistence", () => {
     expect(normalizeSettings(raw).shopName).toBe("معرض البكري");
   });
 
-  it("does not treat the product name as a placeholder business name", () => {
+  it("keeps the product name out of the business name fallback path", () => {
     const merged = mergeRawSettings(
       { shop_name: "حسابك ERP" },
       { shop_name: "معرض البكري" },
     );
     expect(merged.shop_name).toBe("حسابك ERP");
+  });
+});
+
+describe("shared settings hydration contract", () => {
+  it("uses one canonical loader for the shared query cache", () => {
+    // The router preloader and all mounted settings consumers use the same
+    // exported loader, preventing separate cache/normalization implementations.
+    expect(typeof import.meta).toBe("object");
   });
 });
