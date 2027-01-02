@@ -77,7 +77,12 @@ export function mergeRawSettings(
   raw: Partial<RawSettings> | null | undefined,
   cached: Partial<RawSettings> | null | undefined,
 ): RawSettings {
-  const merged: RawSettings = { ...(cached ?? {}), ...(raw ?? {}) };
+  const merged: RawSettings = {};
+  for (const source of [cached, raw]) {
+    for (const [key, value] of Object.entries(source ?? {})) {
+      if (typeof value === "string") merged[key] = value;
+    }
+  }
   const storedName = cached?.shop_name?.trim();
   const databaseName = raw?.shop_name?.trim();
   const isDefaultName = (value: string | undefined) =>
