@@ -3,7 +3,6 @@ mod db;
 mod errors;
 mod models;
 mod services;
-mod local_web_server;
 
 use serde::Serialize;
 use tauri::{Manager, State, WebviewUrl, WebviewWindowBuilder};
@@ -238,24 +237,18 @@ pub fn run() {
                 }
             });
 
-            // Release builds serve the bundled React UI from a loopback-only
-            // HTTP origin, matching the Bakry desktop launch model. Debug builds
-            // continue to use Vite's local dev server.
+            // Serve the bundled UI through Tauri's trusted app protocol.
+            // This keeps the production window on the local origin covered by
+            // the default capability and avoids granting IPC to an HTTP origin.
             #[cfg(not(debug_assertions))]
             {
-                local_web_server::start()?;
                 WebviewWindowBuilder::new(
                     app.handle(),
                     "main",
-                    WebviewUrl::External("http://localhost:18080".parse()?),
+                    WebviewUrl::App("index.html".into()),
                 )
                 .title("حسابك ERP")
                 .inner_size(800.0, 600.0)
-                .on_navigation(|url| {
-                    url.scheme() == "http"
-                        && url.host_str() == Some("localhost")
-                        && url.port() == Some(18080)
-                })
                 .build()?;
             }
             #[cfg(debug_assertions)]
