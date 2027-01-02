@@ -36,7 +36,7 @@ try {
   );
 
   const origin = await page.evaluate(() => window.location.origin);
-  if (!/^https?:\\/\\/tauri\\.localhost$/i.test(origin)) {
+  if (origin !== "http://tauri.localhost" && origin !== "https://tauri.localhost") {
     throw new Error(`Expected the embedded Tauri app origin, received: ${origin}`);
   }
 
