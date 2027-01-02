@@ -104,7 +104,16 @@ export function VoucherDialog({
       ),
     onSuccess: async () => {
       toast.success(copy.successToast);
-      await invalidate(["payments"], [copy.partyQueryKey], ["cash-summary"]);
+      await invalidate(
+        ["payments"],
+        [copy.partyQueryKey],
+        [copy.partyQueryKey === "customers" ? "customer" : "supplier"],
+        ["cash-summary"],
+        ["dashboard"],
+        ["dashboard-financial-overview"],
+        ["invoices"],
+        ["invoice-stats"],
+      );
       setSelectedId(null);
       setSearch("");
       setAmount("");

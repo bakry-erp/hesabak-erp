@@ -70,7 +70,17 @@ export function PartyFormDialog({
       return invoke<Party>(`create_${kind}`, { payload }, { toast: false });
     },
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: [kind] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: [kind] }),
+        queryClient.invalidateQueries({ queryKey: [kind === "customer" ? "customers" : "suppliers"] }),
+        queryClient.invalidateQueries({ queryKey: ["customer-ledger"] }),
+        queryClient.invalidateQueries({ queryKey: ["deferred-invoices"] }),
+        queryClient.invalidateQueries({ queryKey: ["invoices"] }),
+        queryClient.invalidateQueries({ queryKey: ["invoice-stats"] }),
+        queryClient.invalidateQueries({ queryKey: ["pos-items"] }),
+        queryClient.invalidateQueries({ queryKey: ["dashboard"] }),
+        queryClient.invalidateQueries({ queryKey: ["dashboard-financial-overview"] }),
+      ]);
       toast.success(
         isEdit
           ? `تم تحديث بيانات ${meta.singular} بنجاح`

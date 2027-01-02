@@ -141,9 +141,7 @@ export function FinancialOverview() {
         dateFrom: period.dateFrom,
         dateTo: period.dateTo,
       }),
-    staleTime: 60 * 1000,
-    refetchOnMount: "always",
-    refetchOnWindowFocus: true,
+    staleTime: Number.POSITIVE_INFINITY,
   });
 
   if (!canViewFinancials) return null;

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import packageInfo from "../../../package.json";
 import type { LucideIcon } from "lucide-react";
 import {
   BarChart3, Building, BookOpen, GitBranch, Landmark, UsersRound, Banknote,
@@ -126,7 +127,7 @@ export function Sidebar() {
             <p className="text-xs font-semibold">Hossam Hamaki</p>
             <p dir="ltr" className="mt-1 text-xs text-muted-foreground">01105353506</p>
             <details className="mt-2 text-right">
-              <summary className="cursor-pointer list-none text-center text-xs text-sidebar-primary hover:underline">الإصدار 0.1.1 · تفاصيل التحديث</summary>
+              <summary className="cursor-pointer list-none text-center text-xs text-sidebar-primary hover:underline">الإصدار {packageInfo.version} · تفاصيل التحديث</summary>
               <div className="mt-2 rounded-lg bg-sidebar-accent/70 p-2 text-[11px] leading-5 text-sidebar-foreground/80">
                 <p className="font-semibold">آخر تحديث على فرع التطوير</p>
                 <p>تثبيت جلسات الدخول محليًا وربطها بقاعدة SQLite.</p>

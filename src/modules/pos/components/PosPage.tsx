@@ -545,7 +545,11 @@ function PosWorkspace({ session }: { session: Session }) {
     await createSaleMutation.mutateAsync(payload, {
       onSuccess: async (invoice) => {
         setSuccessInvoice(invoice);
-        await invalidate(["pos-items"], ["items"], ["customers"], ["dashboard"]);
+        await invalidate(
+          ["pos-items"], ["items"], ["customers"], ["customer"],
+          ["customer-ledger"], ["deferred-invoices"], ["cash-summary"],
+          ["dashboard"], ["dashboard-financial-overview"], ["invoice-stats"], ["invoices"],
+        );
       },
       onError: (error) => {
         toast.error(parseAppError(error).message_ar);

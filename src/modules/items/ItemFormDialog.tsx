@@ -138,7 +138,7 @@ export function ItemFormDialog({
     queryKey: ["categories"],
     queryFn: () =>
       invoke<Category[]>("list_categories", undefined, { toast: false }),
-    staleTime: 30 * 1000,
+    staleTime: Number.POSITIVE_INFINITY,
   });
 
   const mutation = useMutation({
@@ -162,6 +162,7 @@ export function ItemFormDialog({
       await queryClient.invalidateQueries({ queryKey: ["items"] });
       await queryClient.invalidateQueries({ queryKey: ["items-stats"] });
       await queryClient.invalidateQueries({ queryKey: ["pos-items"] });
+      await queryClient.invalidateQueries({ queryKey: ["dashboard"] });
 
       if (!isEdit) {
         onCreated?.(savedItem);

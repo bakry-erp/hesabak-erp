@@ -61,8 +61,13 @@ export function CollectPaymentDialog({
       void invalidate(
         ["deferred-invoices"],
         ["customers"],
+        ["customer"],
+        ["customer-ledger"],
         ["payments"],
         ["cash-summary"],
+        ["dashboard-financial-overview"],
+        ["invoice-stats"],
+        ["invoices"],
       );
 
       onOpenChange(false);

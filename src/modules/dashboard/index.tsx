@@ -28,7 +28,7 @@ import { ItemFormDialog } from "@/modules/items/ItemFormDialog";
 import { SectionCard } from "@/shared/components/SectionCard";
 import { invoke } from "@/shared/utils/invoke";
 
-const STALE_TIME = 2 * 60 * 1000;
+const STALE_TIME = Number.POSITIVE_INFINITY;
 
 export default function DashboardPage() {
   const [isItemDialogOpen, setIsItemDialogOpen] = useState(false);
@@ -81,8 +81,6 @@ export default function DashboardPage() {
     staleTime: STALE_TIME,
     // Pull fresh KPIs whenever the dashboard is opened or the app is refocused,
     // so sales/returns reflect without an app reload.
-    refetchOnMount: "always",
-    refetchOnWindowFocus: true,
   });
 
   const dashboard = dashboardQuery.data;

@@ -1,6 +1,6 @@
-// Keep the POS catalog fresh: short stale window so reopening the page or
-// refocusing the app pulls the latest prices/stock without an app reload.
-export const POS_STALE_TIME_MS = 10 * 1000;
+// Keep the POS catalog in the session cache; successful sale/stock mutations
+// invalidate these keys so reopening the page never reloads unchanged data.
+export const POS_STALE_TIME_MS = Number.POSITIVE_INFINITY;
 
 export const posKeys = {
   categories: ["categories"] as const,

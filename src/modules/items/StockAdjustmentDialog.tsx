@@ -92,8 +92,13 @@ export function StockAdjustmentDialog({
       );
     },
     onSuccess: async (updatedItem) => {
-      await queryClient.invalidateQueries({ queryKey: ["items"] });
-      await queryClient.invalidateQueries({ queryKey: ["items-stats"] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["items"] }),
+        queryClient.invalidateQueries({ queryKey: ["items-stats"] }),
+        queryClient.invalidateQueries({ queryKey: ["pos-items"] }),
+        queryClient.invalidateQueries({ queryKey: ["item-movements"] }),
+        queryClient.invalidateQueries({ queryKey: ["dashboard"] }),
+      ]);
       const nextStock = updatedItem?.current_stock ?? parsedNewQty;
       toast.success(`تم تحديث المخزون — الرصيد الجديد: ${nextStock} قطعة`);
       onOpenChange(false);

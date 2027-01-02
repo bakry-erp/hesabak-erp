@@ -1,6 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { useQueryClient } from "@tanstack/react-query";
 import { listen } from "@tauri-apps/api/event";
 import { Outlet, useLocation } from "react-router-dom";
+import { LoaderCircle } from "lucide-react";
 import { toast } from "sonner";
 
 import { ErrorBoundary } from "@/app/ErrorBoundary";
@@ -13,15 +16,76 @@ import { OpenSessionDialog } from "@/modules/sessions/OpenSessionDialog";
 import { type SessionState, useSessionStore } from "@/store/sessionSlice";
 import SetupWizard from "@/app/setup/SetupWizard";
 import { invoke } from "@/shared/utils/invoke";
+import { useAuthStore } from "@/store/authSlice";
+import { preloadAppRoutes, preloadAppData } from "@/app/router";
 
 const SIDEBAR_WIDTH = 240;
 
 export function AppLayout() {
   const location = useLocation();
+  const queryClient = useQueryClient();
+  const canViewFinancials = useAuthStore((state) => state.canAccess("reports"));
+  const user = useAuthStore((state) => state.user);
+  const [isBackingUp, setIsBackingUp] = useState(false);
+  const backupInProgress = useRef(false);
   const activeSession = useSessionStore((state: SessionState) => state.activeSession);
   const fetchActiveSession = useSessionStore((state: SessionState) => state.fetchActiveSession);
   const [isOpenDialogVisible, setIsOpenDialogVisible] = useState(false);
   const [isFirstLaunch, setIsFirstLaunch] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    void Promise.allSettled([preloadAppRoutes(), preloadAppData(queryClient, canViewFinancials)]);
+  }, [queryClient, canViewFinancials]);
+
+  useEffect(() => {
+    const handleKeyDown = async (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;
+      if (event.key === "F5" && !event.ctrlKey && !event.altKey && !event.metaKey) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        if (event.repeat || backupInProgress.current) return;
+        if (user?.role !== "admin") {
+          toast.error("النسخ الاحتياطي عبر F5 متاح للمدير فقط");
+          return;
+        }
+        backupInProgress.current = true;
+        setIsBackingUp(true);
+        try {
+          const backup = await invoke<{ filename: string }>("trigger_backup", { format: "sqlite" }, { toast: false });
+          await queryClient.invalidateQueries({ queryKey: ["backups"] });
+          toast.success(`تم إنشاء النسخة الاحتياطية بنجاح: ${backup.filename}`);
+        } catch (error) {
+          toast.error(parseAppError(error).message_ar);
+        } finally {
+          backupInProgress.current = false;
+          setIsBackingUp(false);
+        }
+        return;
+      }
+      if (event.key === "F11") {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        if (event.repeat) return;
+        try {
+          const currentWindow = getCurrentWindow();
+          await currentWindow.setFullscreen(!(await currentWindow.isFullscreen()));
+        } catch (error) {
+          console.error("Unable to toggle fullscreen:", error);
+          toast.error("تعذر تغيير وضع ملء الشاشة");
+        }
+        return;
+      }
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "p") {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        if (!event.repeat) window.print();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown, true);
+    return () => window.removeEventListener("keydown", handleKeyDown, true);
+  }, [queryClient, user?.role]);
+
+
 
   useEffect(() => {
     void fetchActiveSession().catch((error: unknown) => {
@@ -91,6 +155,19 @@ export function AppLayout() {
         </ErrorBoundary>
       </main>
       <OpenSessionDialog open={isOpenDialogVisible} onOpenChange={setIsOpenDialogVisible} />
+
+      {isBackingUp ? (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-background/75 backdrop-blur-sm" role="status" aria-live="polite">
+          <div className="flex min-w-64 flex-col items-center gap-4 rounded-3xl border bg-card px-10 py-8 text-center shadow-2xl">
+            <div className="relative flex size-16 items-center justify-center rounded-full bg-primary/10 text-primary">
+              <LoaderCircle className="size-10 animate-spin" />
+              <span className="absolute inset-0 animate-ping rounded-full border border-primary/30" />
+            </div>
+            <p className="text-base font-semibold">جارٍ إنشاء النسخة الاحتياطية</p>
+            <p className="text-sm text-muted-foreground">نحفظ بياناتك بأمان، من فضلك انتظر...</p>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

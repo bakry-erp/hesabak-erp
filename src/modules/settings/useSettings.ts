@@ -73,6 +73,28 @@ function readCachedRawSettings(): RawSettings {
   }
 }
 
+export function mergeRawSettings(
+  raw: Partial<RawSettings> | null | undefined,
+  cached: Partial<RawSettings> | null | undefined,
+): RawSettings {
+  const merged: RawSettings = {};
+  for (const source of [cached, raw]) {
+    for (const [key, value] of Object.entries(source ?? {})) {
+      if (typeof value === "string") merged[key] = value;
+    }
+  }
+  const storedName = cached?.shop_name?.trim();
+  const databaseName = raw?.shop_name?.trim();
+  const isDefaultName = (value: string | undefined) =>
+    !value || value === defaultSettings.shopName;
+  // A transient/legacy default value returned by a stale read must not replace
+  // a non-default business name that was already saved on this device.
+  if (isDefaultName(databaseName) && !isDefaultName(storedName)) {
+    merged.shop_name = storedName!;
+  }
+  return merged;
+}
+
 function cacheRawSettings(raw: RawSettings): void {
   try {
     localStorage.setItem(SETTINGS_CACHE_KEY, JSON.stringify(raw));
@@ -144,11 +166,13 @@ export function useSettings() {
 
   const settingsQuery = useQuery({
     queryKey: ["settings"],
+    staleTime: Infinity,
+    gcTime: Infinity,
     queryFn: async () => {
       const raw = await invoke<RawSettings>("get_settings", undefined, { toast: false });
       // Merge cached values only for keys absent from the database response. This
       // prevents a transient/partial response from repainting the entire app with defaults.
-      const merged = { ...readCachedRawSettings(), ...raw };
+      const merged = mergeRawSettings(raw, readCachedRawSettings());
       cacheRawSettings(merged);
       return normalizeSettings(merged);
     },
@@ -168,13 +192,16 @@ export function useSettings() {
     mutationFn: async (next: SettingsValues) => {
       const raw = serializeSettings(next);
       await invoke<boolean>("update_settings", { updates: raw }, { toast: false });
+      const persisted = await invoke<RawSettings>("get_settings", undefined, { toast: false });
+      if (persisted.shop_name?.trim() !== raw.shop_name) {
+        throw new Error("تم إرسال اسم المنشأة للحفظ، لكن التحقق من قاعدة البيانات أعاد قيمة مختلفة. لم يتم تأكيد الحفظ.");
+      }
       return { next, raw };
     },
     onSuccess: async ({ next, raw }) => {
       cacheRawSettings(raw);
       setSettings(next);
       queryClient.setQueryData(["settings"], next);
-      await queryClient.invalidateQueries({ queryKey: ["settings"] });
       toast.success("تم حفظ الإعدادات بنجاح");
     },
     onError: (error) => toast.error(parseAppError(error).message_ar),

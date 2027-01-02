@@ -50,7 +50,7 @@ export function ExpenseDialog({
       ),
     onSuccess: async () => {
       toast.success("تم تسجيل المصروف بنجاح");
-      await invalidate(["expenses"], ["cash-summary"]);
+      await invalidate(["expenses"], ["cash-summary"], ["dashboard-financial-overview"]);
       setCategoryId("");
       setAmount("");
       setDescription("");
