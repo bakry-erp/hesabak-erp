@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/store/authSlice";
-import { useSettings } from "@/modules/settings/useSettings";
+import { defaultSettings, useSettings } from "@/modules/settings/useSettings";
 import { CloseSessionDialog } from "@/modules/sessions/CloseSessionDialog";
 import { type SessionState, useSessionStore } from "@/store/sessionSlice";
 import { BusinessIcon } from "@/shared/components/BusinessIcon";
@@ -74,7 +74,7 @@ export function Sidebar() {
             <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-sidebar-primary/10 text-sidebar-primary">
               <BusinessIcon name={settings.shopIconName} className="h-6 w-6" />
             </span>
-            <h1 className="min-w-0 text-xl font-semibold tracking-tight">{settings.shopName || "حسابك ERP"}</h1>
+            <h1 className="min-w-0 text-xl font-semibold tracking-tight">{settings.shopName && settings.shopName !== defaultSettings.shopName ? settings.shopName : "حسابك ERP"}</h1>
           </div>
           {user ? <p className="mt-2 text-xs text-sidebar-foreground/70">{user.name} · {roleLabel}</p> : null}
         </div>
