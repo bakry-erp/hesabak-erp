@@ -15,6 +15,15 @@ type Shortcut = {
 
 const POS_SHORTCUTS: Array<{ title: string; items: Shortcut[] }> = [
   {
+    title: "اختصارات Windows والتطبيق",
+    items: [
+      { keys: ["F5"], description: "إنشاء نسخة احتياطية محلية كاملة (للمدير)" },
+      { keys: ["F11"], description: "تبديل وضع ملء الشاشة" },
+      { keys: ["Ctrl", "P"], description: "فتح نافذة الطباعة" },
+      { keys: ["Alt", "F4"], description: "طلب تأكيد إغلاق البرنامج" },
+    ],
+  },
+  {
     title: "التنقل والبحث",
     items: [
       { keys: ["F2"], description: "الانتقال إلى حقل البحث / الباركود" },
