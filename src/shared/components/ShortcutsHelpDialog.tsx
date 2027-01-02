@@ -86,7 +86,7 @@ export function ShortcutsHelpDialog({
             اختصارات لوحة المفاتيح
           </DialogTitle>
           <DialogDescription>
-            تعمل الاختصارات داخل شاشة نقطة البيع عندما لا تكون هناك نافذة مفتوحة.
+            اختصارات Windows العامة تعمل في كل الصفحات، واختصارات البيع تعمل داخل نقطة البيع فقط عندما لا تكون نافذة حوار مفتوحة.
           </DialogDescription>
         </DialogHeader>
 

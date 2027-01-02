@@ -20,7 +20,7 @@ export function useDbSizeQuery() {
   return useQuery({
     queryKey: settingsKeys.dbSize,
     queryFn: getDbFileSize,
-    staleTime: 30 * 1000,
+    staleTime: Number.POSITIVE_INFINITY,
   });
 }
 
