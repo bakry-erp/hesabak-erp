@@ -240,6 +240,7 @@ export function PurchaseFormDialog({
         ["items"],
         ["pos-items"],
         ["suppliers"],
+        ["supplier"],
         ["dashboard"],
         ["dashboard-financial-overview"],
         ...(purchaseToEdit
@@ -313,7 +314,7 @@ export function PurchaseFormDialog({
         sellPrice: "",
       });
 
-      void invalidate(["items"]);
+      void invalidate(["items"], ["items-stats"], ["pos-items"], ["dashboard"]);
     },
     onError: (error) => {
       const appError = parseAppError(error);

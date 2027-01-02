@@ -60,6 +60,13 @@ export function BalancePaymentDialog({
       queryClient.invalidateQueries({
         queryKey: [kind === "customer" ? "customers" : "suppliers"],
       });
+      queryClient.invalidateQueries({
+        queryKey: [kind === "customer" ? "customer" : "supplier"],
+      });
+      if (kind === "customer") {
+        queryClient.invalidateQueries({ queryKey: ["customer-ledger"] });
+        queryClient.invalidateQueries({ queryKey: ["deferred-invoices"] });
+      }
       queryClient.invalidateQueries({ queryKey: ["dashboard-financial-overview"] });
       queryClient.invalidateQueries({ queryKey: ["cash-summary"] });
       queryClient.invalidateQueries({ queryKey: ["payments"] });

@@ -546,8 +546,9 @@ function PosWorkspace({ session }: { session: Session }) {
       onSuccess: async (invoice) => {
         setSuccessInvoice(invoice);
         await invalidate(
-          ["pos-items"], ["items"], ["customers"], ["dashboard"],
-          ["dashboard-financial-overview"], ["invoice-stats"], ["invoices"],
+          ["pos-items"], ["items"], ["customers"], ["customer"],
+          ["customer-ledger"], ["deferred-invoices"], ["cash-summary"],
+          ["dashboard"], ["dashboard-financial-overview"], ["invoice-stats"], ["invoices"],
         );
       },
       onError: (error) => {
