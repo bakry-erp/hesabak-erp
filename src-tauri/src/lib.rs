@@ -238,24 +238,19 @@ pub fn run() {
                 }
             });
 
-            // Release builds serve the bundled React UI from a loopback-only
-            // HTTP origin, matching the Bakry desktop launch model. Debug builds
-            // continue to use Vite's local dev server.
+            // Release builds load the frontend directly from Tauri's embedded
+            // application assets. This keeps the UI on Tauri's trusted local
+            // origin so native IPC uses the normal local capability, without a
+            // remote-origin exception or a separate localhost HTTP server.
             #[cfg(not(debug_assertions))]
             {
-                local_web_server::start()?;
                 WebviewWindowBuilder::new(
                     app.handle(),
                     "main",
-                    WebviewUrl::External("http://localhost:18080".parse()?),
+                    WebviewUrl::App("index.html".into()),
                 )
                 .title("حسابك ERP")
                 .inner_size(800.0, 600.0)
-                .on_navigation(|url| {
-                    url.scheme() == "http"
-                        && url.host_str() == Some("localhost")
-                        && url.port() == Some(18080)
-                })
                 .build()?;
             }
             #[cfg(debug_assertions)]
