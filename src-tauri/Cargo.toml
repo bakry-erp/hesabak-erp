@@ -1,6 +1,6 @@
 [package]
 name = "hesabak_erp"
-version = "0.1.0"
+version = "0.1.1"
 description = "Offline-first Arabic accounting and business management desktop application."
 authors = ["Ahmed Ibrahim"]
 edition = "2021"
