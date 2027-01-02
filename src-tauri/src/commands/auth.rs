@@ -160,12 +160,27 @@ pub struct LoginUserOption {
     pub role: String,
 }
 
+async fn fetch_login_users(pool: &DbPool) -> Result<Vec<LoginUserOption>, AppError> {
+    sqlx::query_as::<_, LoginUserOption>(
+        "SELECT id, name, username, role FROM users
+         WHERE is_active=1
+         ORDER BY CASE role WHEN 'admin' THEN 0 WHEN 'accountant' THEN 1 ELSE 2 END, name"
+    )
+    .fetch_all(pool)
+    .await
+    .map_err(|error| {
+        eprintln!("[auth::list_login_users] Local SQLite user query failed: {error:?}");
+        AppError::new(
+            "LOGIN_USERS_UNAVAILABLE",
+            "تعذر قراءة قائمة المستخدمين من قاعدة البيانات المحلية. أعد المحاولة أو أدخل اسم المستخدم يدويًا.",
+            &format!("list_login_users failed while reading the local users table: {error}"),
+        )
+    })
+}
+
 #[tauri::command]
 pub async fn list_login_users(pool: State<'_, DbPool>) -> Result<Vec<LoginUserOption>, AppError> {
-    Ok(sqlx::query_as::<_, LoginUserOption>(
-        "SELECT id, name, username, role FROM users
-         WHERE is_active=1 ORDER BY CASE role WHEN 'admin' THEN 0 WHEN 'accountant' THEN 1 ELSE 2 END, name"
-    ).fetch_all(&*pool).await?)
+    fetch_login_users(&pool).await
 }
 
 #[tauri::command]
@@ -446,4 +461,68 @@ pub async fn deactivate_user(
         .await?;
 
     Ok(result.rows_affected() > 0)
+}
+
+#[cfg(test)]
+mod login_user_list_tests {
+    use super::*;
+    use sqlx::sqlite::SqlitePoolOptions;
+
+    async fn test_pool() -> DbPool {
+        SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .expect("in-memory SQLite pool should open")
+    }
+
+    #[tokio::test]
+    async fn login_user_list_returns_only_active_accounts_in_role_order() {
+        let pool = test_pool().await;
+        sqlx::query(
+            "CREATE TABLE users (
+                id INTEGER PRIMARY KEY,
+                name TEXT NOT NULL,
+                username TEXT NOT NULL,
+                role TEXT NOT NULL,
+                is_active INTEGER NOT NULL
+            )"
+        )
+        .execute(&pool)
+        .await
+        .expect("users table should be created");
+
+        sqlx::query(
+            "INSERT INTO users (id, name, username, role, is_active) VALUES
+             (1, 'Cashier', 'cashier', 'cashier', 1),
+             (2, 'Accountant', 'accountant', 'accountant', 1),
+             (3, 'Admin', 'admin', 'admin', 1),
+             (4, 'Disabled', 'disabled', 'admin', 0)"
+        )
+        .execute(&pool)
+        .await
+        .expect("test users should be inserted");
+
+        let users = fetch_login_users(&pool)
+            .await
+            .expect("active login users should be readable");
+
+        assert_eq!(
+            users.iter().map(|user| user.username.as_str()).collect::<Vec<_>>(),
+            vec!["admin", "accountant", "cashier"]
+        );
+        assert!(!users.iter().any(|user| user.username == "disabled"));
+    }
+
+    #[tokio::test]
+    async fn login_user_list_reports_a_specific_error_when_schema_is_unavailable() {
+        let pool = test_pool().await;
+        let error = fetch_login_users(&pool)
+            .await
+            .expect_err("missing users table must not be reported as an empty list");
+
+        assert_eq!(error.code, "LOGIN_USERS_UNAVAILABLE");
+        assert!(error.message_en.contains("list_login_users"));
+        assert!(error.message_en.contains("no such table"));
+    }
 }
