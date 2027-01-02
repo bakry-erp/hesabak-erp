@@ -247,13 +247,13 @@ pub fn run() {
                 WebviewWindowBuilder::new(
                     app.handle(),
                     "main",
-                    WebviewUrl::External("http://127.0.0.1:18080".parse()?),
+                    WebviewUrl::External("http://localhost:18080".parse()?),
                 )
                 .title("حسابك ERP")
                 .inner_size(800.0, 600.0)
                 .on_navigation(|url| {
                     url.scheme() == "http"
-                        && url.host_str() == Some("127.0.0.1")
+                        && url.host_str() == Some("localhost")
                         && url.port() == Some(18080)
                 })
                 .build()?;
