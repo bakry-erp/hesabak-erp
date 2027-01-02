@@ -28,7 +28,17 @@ describe("shop name persistence", () => {
     expect(normalizeSettings(raw).shopName).toBe("معرض البكري");
   });
 
-  it("does not treat the product name as a placeholder business name", () => {
+  it("preserves the cached business name when SQLite omits the key", () => {
+    expect(mergeRawSettings({ ui_theme: "dark" }, { shop_name: "معرض البكري" }).shop_name)
+      .toBe("معرض البكري");
+  });
+
+  it("preserves the cached business name when SQLite returns an empty value", () => {
+    expect(mergeRawSettings({ shop_name: "   " }, { shop_name: "معرض البكري" }).shop_name)
+      .toBe("معرض البكري");
+  });
+
+  it("keeps the product name out of the business name fallback path", () => {
     const merged = mergeRawSettings(
       { shop_name: "حسابك ERP" },
       { shop_name: "معرض البكري" },

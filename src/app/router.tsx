@@ -5,7 +5,7 @@ import { today, lastDays } from "@/modules/dashboard/utils";
 import { PAGE_SIZE, salesKeys } from "@/modules/sales/constants";
 import { buildFilters as buildSalesFilters } from "@/modules/sales/utils";
 import { PURCHASES_PAGE_SIZE } from "@/modules/purchases/constants";
-import { mergeRawSettings, normalizeSettings } from "@/modules/settings/useSettings";
+import { loadSettingsFromDatabase } from "@/modules/settings/useSettings";
 
 import { AppLayout } from "@/app/layout";
 import { LazyRoute } from "@/app/routing/LazyRoute";
@@ -162,24 +162,7 @@ export function preloadAppData(
   const tasks: Array<Promise<unknown>> = [
     queryClient.prefetchQuery({
       queryKey: ["settings"],
-      queryFn: async () => {
-        const raw = await invoke<Record<string, string>>("get_settings", undefined, { toast: false });
-        let cached: Record<string, string> = {};
-        try {
-          const stored = localStorage.getItem("hesabak.settings.cache.v1");
-          if (stored) {
-            const parsed: unknown = JSON.parse(stored);
-            if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-              cached = Object.fromEntries(
-                Object.entries(parsed).filter((entry): entry is [string, string] => typeof entry[1] === "string"),
-              );
-            }
-          }
-        } catch {
-          // Local cache is optional; SQLite remains authoritative.
-        }
-        return normalizeSettings(mergeRawSettings(raw, cached));
-      },
+      queryFn: loadSettingsFromDatabase,
       ...cacheOptions,
     }),
     // Core inventory data shared by Items, POS, Purchases and quick-add flows.

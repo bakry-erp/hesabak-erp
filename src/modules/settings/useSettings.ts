@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
+import { create } from "zustand";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
@@ -158,35 +159,49 @@ export function serializeSettings(settings: SettingsValues): RawSettings {
   };
 }
 
+type SettingsStore = {
+  settings: SettingsValues;
+  isReady: boolean;
+  setSettings: (next: SettingsValues | ((current: SettingsValues) => SettingsValues)) => void;
+};
+
+const settingsStore = create<SettingsStore>((set) => ({
+  settings: normalizeSettings(readCachedRawSettings()),
+  isReady: false,
+  setSettings: (next) => set((state) => ({
+    settings: typeof next === "function" ? next(state.settings) : next,
+  })),
+}));
+
+/** One shared settings state for the sidebar, settings page and all feature modules. */
+export async function loadSettingsFromDatabase(): Promise<SettingsValues> {
+  const raw = await invoke<RawSettings>("get_settings", undefined, { toast: false });
+  const merged = mergeRawSettings(raw, readCachedRawSettings());
+  cacheRawSettings(merged);
+  const normalized = normalizeSettings(merged);
+  settingsStore.setState({ settings: normalized, isReady: true });
+  return normalized;
+}
+
 export function useSettings() {
   const queryClient = useQueryClient();
-  const [settings, setSettings] = useState<SettingsValues>(() =>
-    normalizeSettings(readCachedRawSettings()),
-  );
+  const settings = settingsStore((state) => state.settings);
+  const isReady = settingsStore((state) => state.isReady);
+  const setSettings = settingsStore((state) => state.setSettings);
 
   const settingsQuery = useQuery({
     queryKey: ["settings"],
     staleTime: Infinity,
     gcTime: Infinity,
-    queryFn: async () => {
-      const raw = await invoke<RawSettings>("get_settings", undefined, { toast: false });
-      // Merge cached values only for keys absent from the database response. This
-      // prevents a transient/partial response from repainting the entire app with defaults.
-      const merged = mergeRawSettings(raw, readCachedRawSettings());
-      cacheRawSettings(merged);
-      return normalizeSettings(merged);
-    },
+    queryFn: loadSettingsFromDatabase,
   });
 
   useEffect(() => {
-    if (settingsQuery.data) setSettings(settingsQuery.data);
-  }, [settingsQuery.data]);
-
-  useEffect(() => {
-    if (settingsQuery.error) {
+    if (settingsQuery.isError) {
+      settingsStore.setState({ isReady: true });
       toast.error(parseAppError(settingsQuery.error).message_ar);
     }
-  }, [settingsQuery.error]);
+  }, [settingsQuery.isError, settingsQuery.error]);
 
   const saveSettings = useMutation({
     mutationFn: async (next: SettingsValues) => {
@@ -200,7 +215,7 @@ export function useSettings() {
     },
     onSuccess: async ({ next, raw }) => {
       cacheRawSettings(raw);
-      setSettings(next);
+      settingsStore.setState({ settings: next, isReady: true });
       queryClient.setQueryData(["settings"], next);
       toast.success("تم حفظ الإعدادات بنجاح");
     },
@@ -211,7 +226,7 @@ export function useSettings() {
     settings,
     setSettings,
     isLoading: settingsQuery.isLoading,
-    isReady: settingsQuery.isSuccess || settingsQuery.isError,
+    isReady,
     isSaving: saveSettings.isPending,
     saveSettings: saveSettings.mutateAsync,
   };
