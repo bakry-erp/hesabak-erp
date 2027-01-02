@@ -1,6 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { useQueryClient } from "@tanstack/react-query";
 import { listen } from "@tauri-apps/api/event";
 import { Outlet, useLocation } from "react-router-dom";
+import { LoaderCircle, Power, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { ErrorBoundary } from "@/app/ErrorBoundary";
@@ -13,15 +16,81 @@ import { OpenSessionDialog } from "@/modules/sessions/OpenSessionDialog";
 import { type SessionState, useSessionStore } from "@/store/sessionSlice";
 import SetupWizard from "@/app/setup/SetupWizard";
 import { invoke } from "@/shared/utils/invoke";
+import { useAuthStore } from "@/store/authSlice";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { preloadAppRoutes } from "@/app/router";
 
 const SIDEBAR_WIDTH = 240;
 
 export function AppLayout() {
   const location = useLocation();
+  const queryClient = useQueryClient();
+  const user = useAuthStore((state) => state.user);
+  const [closeAppOpen, setCloseAppOpen] = useState(false);
+  const [isBackingUp, setIsBackingUp] = useState(false);
+  const backupInProgress = useRef(false);
   const activeSession = useSessionStore((state: SessionState) => state.activeSession);
   const fetchActiveSession = useSessionStore((state: SessionState) => state.fetchActiveSession);
   const [isOpenDialogVisible, setIsOpenDialogVisible] = useState(false);
   const [isFirstLaunch, setIsFirstLaunch] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    void preloadAppRoutes();
+  }, []);
+
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    void getCurrentWindow().onCloseRequested((event) => {
+      event.preventDefault();
+      setCloseAppOpen(true);
+    }).then((dispose) => { unlisten = dispose; });
+    return () => { unlisten?.(); };
+  }, []);
+
+  useEffect(() => {
+    const handleKeyDown = async (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.repeat) return;
+      if (event.key === "F5" && !event.ctrlKey && !event.altKey && !event.metaKey) {
+        event.preventDefault();
+        if (user?.role !== "admin" || backupInProgress.current) return;
+        backupInProgress.current = true;
+        setIsBackingUp(true);
+        try {
+          const backup = await invoke<{ filename: string }>("trigger_backup", { format: "sqlite" }, { toast: false });
+          await queryClient.invalidateQueries({ queryKey: ["backups"] });
+          toast.success(`تم إنشاء النسخة الاحتياطية بنجاح: ${backup.filename}`);
+        } catch (error) {
+          toast.error(parseAppError(error).message_ar);
+        } finally {
+          backupInProgress.current = false;
+          setIsBackingUp(false);
+        }
+        return;
+      }
+      if (event.key === "F11") {
+        event.preventDefault();
+        try {
+          const window = getCurrentWindow();
+          await window.setFullscreen(!(await window.isFullscreen()));
+        } catch (error) {
+          console.error("Unable to toggle fullscreen:", error);
+          toast.error("تعذر تغيير وضع ملء الشاشة");
+        }
+        return;
+      }
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "p") {
+        event.preventDefault();
+        window.print();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [queryClient, user?.role]);
+
+  const confirmCloseApp = async () => {
+    setCloseAppOpen(false);
+    await getCurrentWindow().destroy();
+  };
 
   useEffect(() => {
     void fetchActiveSession().catch((error: unknown) => {
@@ -91,6 +160,30 @@ export function AppLayout() {
         </ErrorBoundary>
       </main>
       <OpenSessionDialog open={isOpenDialogVisible} onOpenChange={setIsOpenDialogVisible} />
+      <Dialog open={closeAppOpen} onOpenChange={setCloseAppOpen}>
+        <DialogContent dir="rtl" className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2"><Power className="size-5 text-destructive" /> تأكيد إغلاق حسابك ERP</DialogTitle>
+            <DialogDescription>هل تريد إغلاق البرنامج الآن؟ تأكد من حفظ أي بيانات أدخلتها قبل الخروج.</DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="flex-row-reverse gap-2">
+            <Button variant="destructive" onClick={() => void confirmCloseApp()}>نعم، إغلاق البرنامج</Button>
+            <Button variant="outline" onClick={() => setCloseAppOpen(false)}><X className="size-4" /> إلغاء</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      {isBackingUp ? (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-background/75 backdrop-blur-sm" role="status" aria-live="polite">
+          <div className="flex min-w-64 flex-col items-center gap-4 rounded-3xl border bg-card px-10 py-8 text-center shadow-2xl">
+            <div className="relative flex size-16 items-center justify-center rounded-full bg-primary/10 text-primary">
+              <LoaderCircle className="size-10 animate-spin" />
+              <span className="absolute inset-0 animate-ping rounded-full border border-primary/30" />
+            </div>
+            <p className="text-base font-semibold">جارٍ إنشاء النسخة الاحتياطية</p>
+            <p className="text-sm text-muted-foreground">نحفظ بياناتك بأمان، من فضلك انتظر...</p>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -121,3 +121,16 @@ export const router = createBrowserRouter([
     ],
   },
 ]);
+
+
+/** Preload route bundles after the authenticated shell is ready. */
+export function preloadAppRoutes(): Promise<unknown[]> {
+  return Promise.allSettled([
+    import("@/modules/dashboard"), import("@/modules/items"), import("@/modules/sales"),
+    import("@/modules/customers"), import("@/modules/suppliers"), import("@/modules/purchases"),
+    import("@/modules/finance"), import("@/modules/reports"), import("@/modules/settings"),
+    import("@/modules/accounting"), import("@/modules/branches"), import("@/modules/assets"),
+    import("@/modules/hr"), import("@/modules/payroll"), import("@/modules/tax"),
+    import("@/modules/audit"), import("@/modules/notifications"), import("@/modules/warehouses"),
+  ]);
+}

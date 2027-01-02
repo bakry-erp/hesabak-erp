@@ -144,6 +144,8 @@ export function useSettings() {
 
   const settingsQuery = useQuery({
     queryKey: ["settings"],
+    staleTime: Infinity,
+    gcTime: Infinity,
     queryFn: async () => {
       const raw = await invoke<RawSettings>("get_settings", undefined, { toast: false });
       // Merge cached values only for keys absent from the database response. This
