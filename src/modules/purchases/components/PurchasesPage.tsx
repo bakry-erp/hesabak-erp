@@ -70,13 +70,13 @@ export default function PurchasesPage() {
   const statsQuery = useQuery({
     queryKey: ["purchases-stats"],
     queryFn: () => invoke<PurchaseStats>("get_purchase_stats"),
-    staleTime: 30 * 1000,
+    staleTime: Number.POSITIVE_INFINITY,
   });
 
   const suppliersQuery = useQuery({
     queryKey: ["suppliers"],
     queryFn: () => invoke<Supplier[]>("list_suppliers", { search: null }),
-    staleTime: 30 * 1000,
+    staleTime: Number.POSITIVE_INFINITY,
   });
 
   const purchasesQuery = useQuery({
@@ -92,7 +92,7 @@ export default function PurchasesPage() {
           offset: 0,
         }),
       }),
-    staleTime: 15 * 1000,
+    staleTime: Number.POSITIVE_INFINITY,
   });
 
   const detailQuery = useQuery({

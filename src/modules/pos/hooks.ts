@@ -13,8 +13,6 @@ export function usePosCategories() {
     queryKey: posKeys.categories,
     queryFn: listCategories,
     staleTime: POS_STALE_TIME_MS,
-    refetchOnMount: "always",
-    refetchOnWindowFocus: true,
   });
 }
 

@@ -63,6 +63,9 @@ export function CollectPaymentDialog({
         ["customers"],
         ["payments"],
         ["cash-summary"],
+        ["dashboard-financial-overview"],
+        ["invoice-stats"],
+        ["invoices"],
       );
 
       onOpenChange(false);

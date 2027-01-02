@@ -132,13 +132,13 @@ export function PurchaseFormDialog({
   const suppliersQuery = useQuery({
     queryKey: ["suppliers"],
     queryFn: () => invoke<Supplier[]>("list_suppliers", { search: null }),
-    staleTime: 30 * 1000,
+    staleTime: Number.POSITIVE_INFINITY,
   });
 
   const categoriesQuery = useQuery({
     queryKey: ["categories"],
     queryFn: () => invoke<Category[]>("list_categories"),
-    staleTime: 30 * 1000,
+    staleTime: Number.POSITIVE_INFINITY,
   });
 
   const itemsQuery = useQuery({
@@ -149,7 +149,7 @@ export function PurchaseFormDialog({
         categoryId: null,
       }),
     enabled: deferredSearch.trim().length > 0,
-    staleTime: 30 * 1000,
+    staleTime: Number.POSITIVE_INFINITY,
   });
 
   const subtotalMillieme = useMemo(
@@ -238,7 +238,10 @@ export function PurchaseFormDialog({
         ["purchases"],
         ["purchases-stats"],
         ["items"],
+        ["pos-items"],
         ["suppliers"],
+        ["dashboard"],
+        ["dashboard-financial-overview"],
         ...(purchaseToEdit
           ? [["purchase-detail", purchaseToEdit.id]]
           : []),

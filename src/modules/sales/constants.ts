@@ -1,8 +1,8 @@
 import type { InvoiceStatus, PaymentMethod } from "@/modules/sales/types";
 
 export const PAGE_SIZE = 50;
-export const SALES_STATS_STALE_TIME_MS = 30 * 1000;
-export const SALES_LIST_STALE_TIME_MS = 15 * 1000;
+export const SALES_STATS_STALE_TIME_MS = Number.POSITIVE_INFINITY;
+export const SALES_LIST_STALE_TIME_MS = Number.POSITIVE_INFINITY;
 
 export const salesKeys = {
   stats: ["invoice-stats"] as const,

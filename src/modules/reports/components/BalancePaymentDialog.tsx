@@ -60,6 +60,9 @@ export function BalancePaymentDialog({
       queryClient.invalidateQueries({
         queryKey: [kind === "customer" ? "customers" : "suppliers"],
       });
+      queryClient.invalidateQueries({ queryKey: ["dashboard-financial-overview"] });
+      queryClient.invalidateQueries({ queryKey: ["cash-summary"] });
+      queryClient.invalidateQueries({ queryKey: ["payments"] });
     },
     onError: () => toast.error("تعذر تسجيل الدفعة"),
   });

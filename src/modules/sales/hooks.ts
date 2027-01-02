@@ -80,6 +80,9 @@ export function useCreateReturnMutation(invoiceId: number) {
         salesKeys.stats,
         ["items"],
         ["dashboard"],
+        ["dashboard-financial-overview"],
+        ["pos-items"],
+        ["customers"],
       );
     },
   });

@@ -1,7 +1,7 @@
 import type { StockMovement } from "@/modules/items/types";
 
-export const ITEMS_STALE_TIME_MS = 30 * 1000;
-export const ITEM_MOVEMENTS_STALE_TIME_MS = 15 * 1000;
+export const ITEMS_STALE_TIME_MS = Number.POSITIVE_INFINITY;
+export const ITEM_MOVEMENTS_STALE_TIME_MS = Number.POSITIVE_INFINITY;
 export const MOVEMENTS_PAGE_SIZE = 20;
 
 export const itemKeys = {

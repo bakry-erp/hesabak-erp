@@ -92,7 +92,7 @@ pub async fn update_settings(
 
     let mut tx = pool.begin().await?;
 
-    for (key, value) in updates {
+    for (key, value) in &updates {
         sqlx::query(
             r#"
             INSERT OR REPLACE INTO settings (key, value, updated_at)
@@ -103,6 +103,22 @@ pub async fn update_settings(
         .bind(value)
         .execute(&mut *tx)
         .await?;
+    }
+
+    // Verify the business identity inside the same transaction before commit.
+    if let Some(expected_name) = updates.get("shop_name") {
+        let persisted_name: Option<String> = sqlx::query_scalar(
+            "SELECT value FROM settings WHERE key = 'shop_name'",
+        )
+        .fetch_optional(&mut *tx)
+        .await?;
+        if persisted_name.as_deref() != Some(expected_name.as_str()) {
+            return Err(AppError::new(
+                "SHOP_NAME_SAVE_VERIFY_FAILED",
+                "تعذر تأكيد حفظ اسم المنشأة في قاعدة البيانات",
+                "The saved shop name did not match the value read back from SQLite",
+            ));
+        }
     }
 
     tx.commit().await?;

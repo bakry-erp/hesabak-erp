@@ -39,6 +39,8 @@ export function PriceUpdateDialog({
     },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["items"] });
+      await queryClient.invalidateQueries({ queryKey: ["pos-items"] });
+      await queryClient.invalidateQueries({ queryKey: ["dashboard"] });
       toast.success("تم تحديث أسعار البيع بنجاح");
       onOpenChange(false);
       onClear();

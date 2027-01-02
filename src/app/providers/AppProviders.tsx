@@ -14,8 +14,9 @@ export function AppProviders({ children }: AppProvidersProps) {
         defaultOptions: {
           queries: {
             refetchOnWindowFocus: false,
-            staleTime: 5 * 60 * 1000,
-            gcTime: 30 * 60 * 1000,
+            refetchOnReconnect: false,
+            staleTime: Infinity,
+            gcTime: 4 * 60 * 60 * 1000,
             retry: 1,
           },
         },

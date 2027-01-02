@@ -1,4 +1,6 @@
 import { createBrowserRouter } from "react-router-dom";
+import type { QueryClient } from "@tanstack/react-query";
+import { invoke } from "@/shared/utils/invoke";
 
 import { AppLayout } from "@/app/layout";
 import { LazyRoute } from "@/app/routing/LazyRoute";
@@ -132,5 +134,55 @@ export function preloadAppRoutes(): Promise<unknown[]> {
     import("@/modules/accounting"), import("@/modules/branches"), import("@/modules/assets"),
     import("@/modules/hr"), import("@/modules/payroll"), import("@/modules/tax"),
     import("@/modules/audit"), import("@/modules/notifications"), import("@/modules/warehouses"),
+  ]);
+}
+
+
+/**
+ * Warm shared datasets used by the busiest pages after login. The keys match
+ * the corresponding page hooks so their first render can reuse these results.
+ */
+export function preloadAppData(queryClient: QueryClient): Promise<unknown[]> {
+  const cacheOptions = { staleTime: Infinity };
+  return Promise.allSettled([
+    queryClient.prefetchQuery({
+      queryKey: ["categories"],
+      queryFn: () => invoke("list_categories", undefined, { toast: false }),
+      ...cacheOptions,
+    }),
+    queryClient.prefetchQuery({
+      queryKey: ["items-stats"],
+      queryFn: () => invoke("list_items", {
+        search: null, categoryId: null, limit: null, offset: null,
+      }, { toast: false }),
+      ...cacheOptions,
+    }),
+    queryClient.prefetchQuery({
+      queryKey: ["items", "", null],
+      queryFn: () => invoke("list_items", {
+        search: null, categoryId: null, limit: null, offset: null,
+      }, { toast: false }),
+      ...cacheOptions,
+    }),
+    queryClient.prefetchQuery({
+      queryKey: ["pos-items", "", null],
+      queryFn: () => invoke("search_items", { query: null, categoryId: null }, { toast: false }),
+      ...cacheOptions,
+    }),
+    queryClient.prefetchQuery({
+      queryKey: ["customers", ""],
+      queryFn: () => invoke("list_customers", { search: null }, { toast: false }),
+      ...cacheOptions,
+    }),
+    queryClient.prefetchQuery({
+      queryKey: ["suppliers"],
+      queryFn: () => invoke("list_suppliers", { search: null }, { toast: false }),
+      ...cacheOptions,
+    }),
+    queryClient.prefetchQuery({
+      queryKey: ["invoice-stats"],
+      queryFn: () => invoke("get_invoice_stats", undefined, { toast: false }),
+      ...cacheOptions,
+    }),
   ]);
 }

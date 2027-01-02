@@ -1,4 +1,5 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { isTauri } from "@tauri-apps/api/core";
 import { RouterProvider } from "react-router-dom";
 
@@ -6,6 +7,9 @@ import { router } from "@/app/router";
 import { useAuthStore } from "@/store/authSlice";
 import { invoke } from "@/shared/utils/invoke";
 import { applyUiTheme } from "@/shared/utils/theme";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Power, X } from "lucide-react";
 
 function readCachedTheme(): "light" | "dark" | "bluegold" {
   try {
@@ -46,8 +50,26 @@ function BrowserRuntimeWarning() {
 }
 
 function App() {
+  const [closeAppOpen, setCloseAppOpen] = useState(false);
   const bootstrap = useAuthStore((state) => state.bootstrap);
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
+
+  useEffect(() => {
+    if (!isTauri()) return;
+    let active = true;
+    let unlisten: (() => void) | undefined;
+    void getCurrentWindow().onCloseRequested((event) => {
+      event.preventDefault();
+      setCloseAppOpen(true);
+    }).then((dispose) => {
+      if (active) unlisten = dispose;
+      else dispose();
+    });
+    return () => {
+      active = false;
+      unlisten?.();
+    };
+  }, []);
 
   useEffect(() => {
     if (!isTauri()) return;
@@ -60,18 +82,15 @@ function App() {
     let active = true;
     void invoke<Record<string, string>>("get_settings", undefined, { toast: false })
       .then((settings) => {
-        if (!active || !settings.ui_theme) return;
+        if (!active) return;
         const theme = settings.ui_theme === "dark" || settings.ui_theme === "bluegold"
           ? settings.ui_theme
           : settings.ui_theme === "light" ? "light" : null;
         if (!theme) return;
         try {
           localStorage.setItem("hesabak.ui.theme", theme);
-          const cached = localStorage.getItem("hesabak.settings.cache.v1");
-          const parsed = cached ? JSON.parse(cached) as Record<string, string> : {};
-          localStorage.setItem("hesabak.settings.cache.v1", JSON.stringify({ ...parsed, ...settings }));
         } catch {
-          // SQLite remains the source of truth.
+          // Theme caching is optional; SQLite remains the source of truth.
         }
         applyUiTheme(theme);
       })
@@ -80,7 +99,23 @@ function App() {
   }, [isAuthenticated]);
 
   if (!isTauri()) return <BrowserRuntimeWarning />;
-  return <RouterProvider router={router} />;
+  return (
+    <>
+      <RouterProvider router={router} />
+      <Dialog open={closeAppOpen} onOpenChange={setCloseAppOpen}>
+        <DialogContent dir="rtl" className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2"><Power className="size-5 text-destructive" /> تأكيد إغلاق حسابك ERP</DialogTitle>
+            <DialogDescription>هل تريد إغلاق البرنامج الآن؟ تأكد من حفظ أي بيانات أدخلتها قبل الخروج.</DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="flex-row-reverse gap-2">
+            <Button variant="destructive" onClick={() => void getCurrentWindow().destroy()}>نعم، إغلاق البرنامج</Button>
+            <Button variant="outline" onClick={() => setCloseAppOpen(false)}><X className="size-4" /> إلغاء</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
 }
 
 export default App;
