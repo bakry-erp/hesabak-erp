@@ -15,6 +15,7 @@ use crate::{
     },
 };
 use crate::commands::{auth::SessionStore, guard};
+use crate::commands::notifications::create_local_notification;
 use crate::services::ledger::{
     post_purchase_invoice, post_purchase_invoice_as, reverse_latest_purchase_entry,
 };
@@ -384,6 +385,14 @@ async fn create_purchase_invoice_impl_as(
     post_purchase_invoice(&mut tx, purchase_id, created_by).await?;
 
     tx.commit().await?;
+
+    let notification_body = format!("تم حفظ فاتورة المشتريات {} بإجمالي {} مليم.", invoice_number, total_millieme);
+    if let Err(error) = create_local_notification(
+        pool, "purchase", "فاتورة مشتريات جديدة", &notification_body, "info",
+        Some("purchase_invoice"), Some(&purchase_id.to_string())
+    ).await {
+        eprintln!("Failed to create local purchase notification: {error:?}");
+    }
 
     get_purchase_by_id(pool, purchase_id).await
 }

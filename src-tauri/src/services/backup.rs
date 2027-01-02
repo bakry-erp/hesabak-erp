@@ -1,5 +1,4 @@
-use std::fs;
-use std::path::{Path, PathBuf};
+use std::{fs, path::{Path, PathBuf}, sync::{Arc, RwLock}};
 
 use chrono::Local;
 use serde::Serialize;
@@ -9,7 +8,7 @@ use crate::{db::DbPool, errors::AppError};
 #[derive(Clone, Debug)]
 pub struct BackupService {
     db_path: PathBuf,
-    backup_dir: PathBuf,
+    backup_dir: Arc<RwLock<PathBuf>>,
     max_backups: usize,
 }
 
@@ -23,8 +22,14 @@ pub struct BackupInfo {
 
 impl BackupService {
     pub fn new() -> Self {
-        let data_dir = dirs::data_dir().expect("Unable to resolve app data directory");
-        let app_dir = data_dir.join("pos");
+        // Always resolve the exact same database path used by the SQLite
+        // connection. A second hard-coded path silently made backups fail with
+        // DATABASE_NOT_FOUND on real installations.
+        let db_path = crate::db::database_file_path()
+            .expect("Unable to resolve application SQLite database path");
+        let app_dir = db_path
+            .parent()
+            .expect("SQLite database path must have a parent directory");
         let backup_dir = app_dir.join("backups");
 
         // Best effort here; create_backup retries and reports a proper error.
@@ -33,10 +38,89 @@ impl BackupService {
         }
 
         Self {
-            db_path: app_dir.join("pos.db"),
-            backup_dir,
+            db_path,
+            backup_dir: Arc::new(RwLock::new(backup_dir)),
             max_backups: 7,
         }
+    }
+
+    pub fn backup_directory(&self) -> PathBuf {
+        self.backup_dir.read().unwrap_or_else(|poisoned| poisoned.into_inner()).clone()
+    }
+
+    pub fn remember_backup_directory(&self, path: PathBuf) -> Result<(), AppError> {
+        if !path.is_absolute() {
+            return Err(AppError::new("INVALID_BACKUP_DIRECTORY", "مسار النسخ الاحتياطي يجب أن يكون مسارًا كاملاً", "Backup directory must be an absolute path"));
+        }
+        *self.backup_dir.write().unwrap_or_else(|poisoned| poisoned.into_inner()) = path;
+        Ok(())
+    }
+
+    pub fn set_backup_directory(&self, path: PathBuf) -> Result<(), AppError> {
+        if !path.is_absolute() {
+            return Err(AppError::new("INVALID_BACKUP_DIRECTORY", "مسار النسخ الاحتياطي يجب أن يكون مسارًا كاملاً", "Backup directory must be an absolute path"));
+        }
+        fs::create_dir_all(&path).map_err(|error| AppError::new(
+            "BACKUP_DIRECTORY_ERROR", "تعذر إنشاء مجلد النسخ الاحتياطي", &format!("Failed to create backup directory: {error}")
+        ))?;
+        let probe = path.join(format!(".hesabak-write-test-{}", std::process::id()));
+        fs::write(&probe, b"ok").map_err(|error| AppError::new(
+            "BACKUP_DIRECTORY_NOT_WRITABLE", "المجلد المحدد غير قابل للكتابة", &format!("Backup directory is not writable: {error}")
+        ))?;
+        let _ = fs::remove_file(probe);
+        *self.backup_dir.write().unwrap_or_else(|poisoned| poisoned.into_inner()) = path;
+        Ok(())
+    }
+
+    pub async fn create_json_backup(&self, pool: &DbPool) -> Result<PathBuf, AppError> {
+        sqlx::query("PRAGMA wal_checkpoint(TRUNCATE);").execute(pool).await?;
+        let dir = self.backup_directory();
+        fs::create_dir_all(&dir).map_err(|error| AppError::new(
+            "BACKUP_FAILED", "فشل إنشاء مجلد النسخ الاحتياطي", &error.to_string()
+        ))?;
+        let path = dir.join(format!("hesabak_{}.json", Local::now().format("%Y%m%d_%H%M%S")));
+        crate::services::backup_transfer::export_json(pool, &path).await?;
+        self.prune_formatted_backups("json", 14);
+        Ok(path)
+    }
+
+    pub async fn create_csv_backup(&self, pool: &DbPool) -> Result<PathBuf, AppError> {
+        sqlx::query("PRAGMA wal_checkpoint(TRUNCATE);").execute(pool).await?;
+        let dir = self.backup_directory();
+        fs::create_dir_all(&dir).map_err(|error| AppError::new(
+            "BACKUP_FAILED", "فشل إنشاء مجلد النسخ الاحتياطي", &error.to_string()
+        ))?;
+        let path = dir.join(format!("hesabak_{}.csv", Local::now().format("%Y%m%d_%H%M%S")));
+        crate::services::backup_transfer::export_csv(pool, &path).await?;
+        self.prune_formatted_backups("csv", 14);
+        Ok(path)
+    }
+
+    fn prune_formatted_backups(&self, extension: &str, keep: usize) {
+        let dir = self.backup_directory();
+        let mut files: Vec<PathBuf> = fs::read_dir(dir).into_iter().flatten().flatten()
+            .map(|entry| entry.path())
+            .filter(|path| path.extension().and_then(|value| value.to_str()) == Some(extension))
+            .collect();
+        files.sort();
+        let remove_count = files.len().saturating_sub(keep);
+        for path in files.into_iter().take(remove_count) {
+            let _ = fs::remove_file(path);
+        }
+    }
+
+    pub async fn restore_json_backup(&self, pool: &DbPool, source: PathBuf) -> Result<(), AppError> {
+        self.create_backup_with_checkpoint(pool).await?;
+        let db_path = self.db_path.clone();
+        let backup_dir = self.backup_directory();
+        crate::services::backup_transfer::import_json(pool, &db_path, &source, &backup_dir).await
+    }
+
+    pub async fn import_sqlite_backup(&self, pool: &DbPool, source: PathBuf) -> Result<(), AppError> {
+        self.create_backup_with_checkpoint(pool).await?;
+        let db_path = self.db_path.clone();
+        let backup_dir = self.backup_directory();
+        crate::services::backup_transfer::import_sqlite(pool, &db_path, &source, &backup_dir).await
     }
 
     /// Flush the WAL into pos.db, then copy the file.
@@ -61,7 +145,8 @@ impl BackupService {
             ));
         }
 
-        fs::create_dir_all(&self.backup_dir).map_err(|error| {
+        let backup_dir = self.backup_directory();
+        fs::create_dir_all(&backup_dir).map_err(|error| {
             AppError::new(
                 "BACKUP_FAILED",
                 "فشل إنشاء النسخة الاحتياطية",
@@ -70,7 +155,7 @@ impl BackupService {
         })?;
 
         let filename = format!("pos_{}.db", Local::now().format("%Y%m%d_%H%M%S"));
-        let backup_path = self.backup_dir.join(filename);
+        let backup_path = backup_dir.join(filename);
 
         fs::copy(&self.db_path, &backup_path).map_err(|error| {
             AppError::new(
@@ -113,12 +198,21 @@ impl BackupService {
     }
 
     pub fn list_backups(&self) -> Vec<BackupInfo> {
-        let mut backups: Vec<BackupInfo> = self
-            .backup_paths()
-            .into_iter()
+        let directory = self.backup_directory();
+        let entries = match fs::read_dir(directory) {
+            Ok(entries) => entries,
+            Err(_) => return Vec::new(),
+        };
+        let mut backups: Vec<BackupInfo> = entries.flatten()
+            .map(|entry| entry.path())
+            .filter(|path| {
+                path.is_file() && matches!(
+                    path.extension().and_then(|value| value.to_str()).unwrap_or_default().to_ascii_lowercase().as_str(),
+                    "db" | "sqlite" | "json" | "csv"
+                )
+            })
             .filter_map(|path| Self::backup_info_from_path(&path).ok())
             .collect();
-
         backups.sort_by(|left, right| right.filename.cmp(&left.filename));
         backups
     }
@@ -206,28 +300,13 @@ impl BackupService {
     }
 
     fn backup_paths(&self) -> Vec<PathBuf> {
-        let mut paths = Vec::new();
-
-        let entries = match fs::read_dir(&self.backup_dir) {
-            Ok(entries) => entries,
-            Err(_) => return paths,
-        };
-
-        for entry in entries.flatten() {
-            let path = entry.path();
-
-            let is_db_file = path
-                .extension()
-                .and_then(|value| value.to_str())
-                .map(|value| value.eq_ignore_ascii_case("db"))
-                .unwrap_or(false);
-
-            if is_db_file {
-                paths.push(path);
-            }
+        let directory = self.backup_directory();
+        match fs::read_dir(directory) {
+            Ok(entries) => entries.flatten().map(|entry| entry.path())
+                .filter(|path| path.extension().and_then(|value| value.to_str()).map(|value| value.eq_ignore_ascii_case("db")).unwrap_or(false))
+                .collect(),
+            Err(_) => Vec::new(),
         }
-
-        paths
     }
 }
 
@@ -249,13 +328,34 @@ mod tests {
         ))
     }
 
+    #[test]
+    fn production_backup_service_uses_the_application_database_path() {
+        let service = BackupService::new();
+        let database_path = crate::db::database_file_path()
+            .expect("application database path should resolve");
+
+        assert_eq!(service.db_path, database_path);
+        assert_eq!(
+            service.backup_directory(),
+            database_path.parent().unwrap().join("backups")
+        );
+    }
+
     fn prepare_service() -> (BackupService, PathBuf) {
         let data_home = unique_temp_root();
         fs::create_dir_all(&data_home).expect("temp data dir should be writable");
-        std::env::set_var("XDG_DATA_HOME", &data_home);
-
-        let service = BackupService::new();
-        let db_path = data_home.join("pos/pos.db");
+        // Construct explicit test paths instead of relying on XDG_DATA_HOME.
+        // On Windows, dirs::data_dir() resolves APPDATA and ignores XDG_DATA_HOME.
+        // Explicit paths also keep parallel tests isolated from process-wide env vars.
+        let app_dir = data_home.join("pos");
+        let backup_dir = app_dir.join("backups");
+        fs::create_dir_all(&backup_dir).expect("temp backup dir should be writable");
+        let db_path = app_dir.join("pos.db");
+        let service = BackupService {
+            db_path: db_path.clone(),
+            backup_dir: Arc::new(RwLock::new(backup_dir)),
+            max_backups: 7,
+        };
         (service, db_path)
     }
 
@@ -300,7 +400,7 @@ mod tests {
 
         for index in 0..8 {
             let file_name = format!("pos_20260101_00000{index}.db");
-            let backup_path = service.backup_dir.join(file_name);
+            let backup_path = service.backup_directory().join(file_name);
             write_file(&backup_path, &format!("backup-{index}"));
         }
 
@@ -315,7 +415,7 @@ mod tests {
     #[test]
     fn restore_backup_replaces_current_database() {
         let (service, db_path) = prepare_service();
-        let backup_dir = service.backup_dir.clone();
+        let backup_dir = service.backup_directory();
 
         write_file(&db_path, "current-db");
         let restore_source = backup_dir.join("pos_20260101_010101.db");
@@ -383,7 +483,7 @@ mod tests {
     #[test]
     fn restore_backup_removes_stale_wal_sidecars() {
         let (service, db_path) = prepare_service();
-        let backup_dir = service.backup_dir.clone();
+        let backup_dir = service.backup_directory();
 
         write_file(&db_path, "current-db");
         write_file(&PathBuf::from(format!("{}-wal", db_path.display())), "stale-wal");

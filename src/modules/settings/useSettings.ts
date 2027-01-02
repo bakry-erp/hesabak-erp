@@ -16,6 +16,7 @@ export type SettingsValues = {
   shopAddress: string;
   shopPhone: string;
   shopLogoPath: string;
+  shopIconName: string;
   currencySymbol: string;
   taxPercent: number;
   receiptSize: ReceiptSize;
@@ -38,6 +39,7 @@ export const defaultSettings: SettingsValues = {
   shopAddress: "العنوان",
   shopPhone: "",
   shopLogoPath: "",
+  shopIconName: "store",
   currencySymbol: "ج.م",
   taxPercent: 0,
   receiptSize: "full",
@@ -54,6 +56,34 @@ export const defaultSettings: SettingsValues = {
   receiptThankYouMessage: "شكراً لزيارتكم",
 };
 
+const SETTINGS_CACHE_KEY = "hesabak.settings.cache.v1";
+const THEME_CACHE_KEY = "hesabak.ui.theme";
+
+function readCachedRawSettings(): RawSettings {
+  try {
+    const value = localStorage.getItem(SETTINGS_CACHE_KEY);
+    if (!value) return {};
+    const parsed: unknown = JSON.parse(value);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    return Object.fromEntries(
+      Object.entries(parsed).filter((entry): entry is [string, string] => typeof entry[1] === "string"),
+    );
+  } catch {
+    return {};
+  }
+}
+
+function cacheRawSettings(raw: RawSettings): void {
+  try {
+    localStorage.setItem(SETTINGS_CACHE_KEY, JSON.stringify(raw));
+    if (raw.ui_theme === "light" || raw.ui_theme === "dark" || raw.ui_theme === "bluegold") {
+      localStorage.setItem(THEME_CACHE_KEY, raw.ui_theme);
+    }
+  } catch {
+    // SQLite remains the source of truth when browser storage is unavailable.
+  }
+}
+
 export function normalizeSettings(
   raw: Partial<RawSettings> | null | undefined,
 ): SettingsValues {
@@ -63,50 +93,21 @@ export function normalizeSettings(
     shopAddress: readText(raw?.shop_address, defaultSettings.shopAddress),
     shopPhone: readText(raw?.shop_phone, defaultSettings.shopPhone),
     shopLogoPath: readText(raw?.shop_logo_path, defaultSettings.shopLogoPath),
-    currencySymbol: readText(
-      raw?.currency_symbol,
-      defaultSettings.currencySymbol,
-    ),
+    shopIconName: readText(raw?.shop_icon_name, defaultSettings.shopIconName),
+    currencySymbol: readText(raw?.currency_symbol, defaultSettings.currencySymbol),
     taxPercent: readNumber(raw?.tax_percent, defaultSettings.taxPercent),
     receiptSize: raw?.receipt_size === "mini" ? "mini" : "full",
     invoicePrefix: readText(raw?.invoice_prefix, defaultSettings.invoicePrefix),
-    purchasePrefix: readText(
-      raw?.purchase_prefix,
-      defaultSettings.purchasePrefix,
-    ),
+    purchasePrefix: readText(raw?.purchase_prefix, defaultSettings.purchasePrefix),
     returnPrefix: readText(raw?.return_prefix, defaultSettings.returnPrefix),
-    defaultPrinter: readText(
-      raw?.default_printer,
-      defaultSettings.defaultPrinter,
-    ),
-    lowStockAlert: readBoolean(
-      raw?.low_stock_alert,
-      defaultSettings.lowStockAlert,
-    ),
-    backupIntervalHours: readNumber(
-      raw?.backup_interval_hours,
-      defaultSettings.backupIntervalHours,
-    ),
-    showShopNameOnReceipt: readBoolean(
-      raw?.show_shop_name_on_receipt,
-      defaultSettings.showShopNameOnReceipt,
-    ),
-    showShopAddressOnReceipt: readBoolean(
-      raw?.show_shop_address_on_receipt,
-      defaultSettings.showShopAddressOnReceipt,
-    ),
-    showShopPhoneOnReceipt: readBoolean(
-      raw?.show_shop_phone_on_receipt,
-      defaultSettings.showShopPhoneOnReceipt,
-    ),
-    showThankYouOnReceipt: readBoolean(
-      raw?.show_thank_you_on_receipt,
-      defaultSettings.showThankYouOnReceipt,
-    ),
-    receiptThankYouMessage: readText(
-      raw?.receipt_thank_you_message,
-      defaultSettings.receiptThankYouMessage,
-    ),
+    defaultPrinter: readText(raw?.default_printer, defaultSettings.defaultPrinter),
+    lowStockAlert: readBoolean(raw?.low_stock_alert, defaultSettings.lowStockAlert),
+    backupIntervalHours: readNumber(raw?.backup_interval_hours, defaultSettings.backupIntervalHours),
+    showShopNameOnReceipt: readBoolean(raw?.show_shop_name_on_receipt, defaultSettings.showShopNameOnReceipt),
+    showShopAddressOnReceipt: readBoolean(raw?.show_shop_address_on_receipt, defaultSettings.showShopAddressOnReceipt),
+    showShopPhoneOnReceipt: readBoolean(raw?.show_shop_phone_on_receipt, defaultSettings.showShopPhoneOnReceipt),
+    showThankYouOnReceipt: readBoolean(raw?.show_thank_you_on_receipt, defaultSettings.showThankYouOnReceipt),
+    receiptThankYouMessage: readText(raw?.receipt_thank_you_message, defaultSettings.receiptThankYouMessage),
   };
 }
 
@@ -117,6 +118,7 @@ export function serializeSettings(settings: SettingsValues): RawSettings {
     shop_address: settings.shopAddress.trim(),
     shop_phone: settings.shopPhone.trim(),
     shop_logo_path: settings.shopLogoPath.trim(),
+    shop_icon_name: settings.shopIconName.trim(),
     currency_symbol: settings.currencySymbol.trim(),
     tax_percent: String(settings.taxPercent),
     receipt_size: settings.receiptSize,
@@ -136,20 +138,24 @@ export function serializeSettings(settings: SettingsValues): RawSettings {
 
 export function useSettings() {
   const queryClient = useQueryClient();
-  const [settings, setSettings] = useState<SettingsValues>(defaultSettings);
+  const [settings, setSettings] = useState<SettingsValues>(() =>
+    normalizeSettings(readCachedRawSettings()),
+  );
 
   const settingsQuery = useQuery({
     queryKey: ["settings"],
-    queryFn: async () =>
-      normalizeSettings(
-        await invoke<RawSettings>("get_settings", undefined, { toast: false }),
-      ),
+    queryFn: async () => {
+      const raw = await invoke<RawSettings>("get_settings", undefined, { toast: false });
+      // Merge cached values only for keys absent from the database response. This
+      // prevents a transient/partial response from repainting the entire app with defaults.
+      const merged = { ...readCachedRawSettings(), ...raw };
+      cacheRawSettings(merged);
+      return normalizeSettings(merged);
+    },
   });
 
   useEffect(() => {
-    if (settingsQuery.data) {
-      setSettings(settingsQuery.data);
-    }
+    if (settingsQuery.data) setSettings(settingsQuery.data);
   }, [settingsQuery.data]);
 
   useEffect(() => {
@@ -160,29 +166,25 @@ export function useSettings() {
 
   const saveSettings = useMutation({
     mutationFn: async (next: SettingsValues) => {
-      await invoke<boolean>(
-        "update_settings",
-        {
-          updates: serializeSettings(next),
-        },
-        { toast: false },
-      );
-      return next;
+      const raw = serializeSettings(next);
+      await invoke<boolean>("update_settings", { updates: raw }, { toast: false });
+      return { next, raw };
     },
-    onSuccess: async (next) => {
+    onSuccess: async ({ next, raw }) => {
+      cacheRawSettings(raw);
       setSettings(next);
+      queryClient.setQueryData(["settings"], next);
       await queryClient.invalidateQueries({ queryKey: ["settings"] });
       toast.success("تم حفظ الإعدادات بنجاح");
     },
-    onError: (error) => {
-      toast.error(parseAppError(error).message_ar);
-    },
+    onError: (error) => toast.error(parseAppError(error).message_ar),
   });
 
   return {
     settings,
     setSettings,
     isLoading: settingsQuery.isLoading,
+    isReady: settingsQuery.isSuccess || settingsQuery.isError,
     isSaving: saveSettings.isPending,
     saveSettings: saveSettings.mutateAsync,
   };
@@ -199,9 +201,6 @@ function readNumber(value: string | undefined, fallback: number): number {
 }
 
 function readBoolean(value: string | undefined, fallback: boolean): boolean {
-  if (value === undefined) {
-    return fallback;
-  }
-
+  if (value === undefined) return fallback;
   return value === "1" || value === "true" || value === "yes";
 }

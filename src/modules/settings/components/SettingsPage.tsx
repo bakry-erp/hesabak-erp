@@ -1,14 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { open } from "@tauri-apps/plugin-dialog";
-import {
-  CircleGauge,
-  Database,
-  Loader2,
-  Printer,
-  ReceiptText,
-  Save,
-  Upload,
-} from "lucide-react";
+import { ChevronDown, ChevronUp, Loader2, Printer, Save } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -20,25 +11,21 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { parseAppError } from "@/modules/items/utils";
-import { DataImportSection } from "@/modules/settings/DataImportSection";
 import { BackupSection } from "@/modules/settings/BackupSection";
+import { NotificationSettingsSection } from "@/modules/settings/NotificationSettingsSection";
+import { LocalRuntimeStatus } from "@/modules/settings/LocalRuntimeStatus";
 import { printHtml } from "@/shared/utils/printHtml";
 import { tabLabels } from "@/modules/settings/constants";
 import {
   Field,
   ReceiptSizeOption,
   Section,
-  StatTile,
   ToggleField,
 } from "@/modules/settings/components/SettingPrimitives";
-import {
-  useDbSizeQuery,
-  usePrintersQuery,
-  useVacuumDatabaseMutation,
-} from "@/modules/settings/hooks";
+import { usePrintersQuery } from "@/modules/settings/hooks";
 import type { TabId } from "@/modules/settings/types";
-import { formatBytes } from "@/modules/settings/utils";
 import { applyUiTheme } from "@/shared/utils/theme";
+import { BusinessIcon, businessIcons } from "@/shared/components/BusinessIcon";
 import UsersManagement from "@/modules/settings/users";
 import { PasswordChangeSection } from "@/modules/settings/PasswordChangeSection";
 import { useAuthStore } from "@/store/authSlice";
@@ -48,7 +35,8 @@ import { type SettingsValues, useSettings } from "../useSettings";
 function AdminSettingsPage() {
   const canAccessUsers = useAuthStore((state) => state.canAccess("users"));
   const [activeTab, setActiveTab] = useState<TabId>("shop");
-  const { settings, setSettings, isLoading, isSaving, saveSettings } =
+  const [showBusinessIconLibrary, setShowBusinessIconLibrary] = useState(false);
+  const { settings, setSettings, isLoading, isReady, isSaving, saveSettings } =
     useSettings();
 
   const availableTabs = useMemo<TabId[]>(() => {
@@ -56,13 +44,15 @@ function AdminSettingsPage() {
     if (canAccessUsers) {
       tabs.push("users");
     }
-    tabs.push("backup", "advanced", "password");
+    tabs.push("backup", "notifications", "password");
     return tabs;
   }, [canAccessUsers]);
 
   useEffect(() => {
-    applyUiTheme(settings.theme);
-  }, [settings.theme]);
+    // Do not apply the in-memory defaults while SQLite settings are still loading.
+    // The cached theme is already applied by App during startup.
+    if (isReady) applyUiTheme(settings.theme);
+  }, [settings.theme, isReady]);
 
   useEffect(() => {
     if (!availableTabs.includes(activeTab)) {
@@ -78,16 +68,6 @@ function AdminSettingsPage() {
     }
   }, [printersQuery.error]);
 
-  const dbSizeQuery = useDbSizeQuery();
-
-  useEffect(() => {
-    if (dbSizeQuery.error) {
-      toast.error(parseAppError(dbSizeQuery.error).message_ar);
-    }
-  }, [dbSizeQuery.error]);
-
-  const vacuumMutation = useVacuumDatabaseMutation();
-
   const saveCurrentSettings = async () => {
     if (!settings.shopName.trim()) {
       toast.error("اسم المحل مطلوب");
@@ -102,23 +82,6 @@ function AdminSettingsPage() {
     value: SettingsValues[K],
   ) => {
     setSettings((current) => ({ ...current, [key]: value }));
-  };
-
-  const handleLogoSelect = async () => {
-    const selectedPath = await open({
-      multiple: false,
-      directory: false,
-      filters: [
-        {
-          name: "Images",
-          extensions: ["png", "jpg", "jpeg", "webp", "gif", "bmp"],
-        },
-      ],
-    });
-
-    if (typeof selectedPath === "string") {
-      handleSettingChange("shopLogoPath", selectedPath);
-    }
   };
 
   const handlePrintTest = () => {
@@ -150,6 +113,8 @@ function AdminSettingsPage() {
           حفظ مباشر في قاعدة البيانات.
         </p>
       </header>
+
+      <LocalRuntimeStatus />
 
       <div className="flex flex-wrap gap-2 rounded-2xl border bg-card p-2">
         {availableTabs.map((tabId) => {
@@ -200,25 +165,55 @@ function AdminSettingsPage() {
               className="md:col-span-2"
             />
 
-            <div className="space-y-2 md:col-span-2">
-              <span className="block text-sm font-medium text-foreground">
-                شعار المحل
-              </span>
-              <div className="flex flex-col gap-3 rounded-xl border border-dashed border-border/80 bg-muted/30 p-4">
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => void handleLogoSelect()}
-                  >
-                    <Upload />
-                    اختيار صورة
-                  </Button>
-                  <span className="text-sm text-muted-foreground">
-                    {settings.shopLogoPath || "لم يتم اختيار ملف"}
+            <div className="space-y-3 md:col-span-2">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/20 bg-muted/20 p-3">
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className="flex size-12 items-center justify-center rounded-xl border bg-card shadow-sm">
+                    <BusinessIcon name={settings.shopIconName} className="size-7" />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-sm font-semibold">أيقونة المنشأة</span>
+                    <span className="mt-1 block text-xs text-muted-foreground">
+                      {businessIcons.find((entry) => entry.name === settings.shopIconName)?.label ?? "متجر"}
+                    </span>
                   </span>
                 </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  aria-expanded={showBusinessIconLibrary}
+                  onClick={() => setShowBusinessIconLibrary((current) => !current)}
+                >
+                  {showBusinessIconLibrary ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}
+                  {showBusinessIconLibrary ? "إخفاء الأيقونات" : "إظهار الأيقونات"}
+                </Button>
               </div>
+              {showBusinessIconLibrary ? (
+                <div className="grid grid-cols-4 gap-2 rounded-xl border bg-muted/10 p-3 sm:grid-cols-6 md:grid-cols-8">
+                  {businessIcons.map(({ name, label, icon: Icon }, index) => {
+                    const colors = ["#d59b25", "#2563eb", "#0d9488", "#7c3aed", "#ea580c", "#0891b2", "#16a34a", "#db2777", "#4f46e5", "#b45309", "#0284c7", "#65a30d"];
+                    const color = colors[index % colors.length];
+                    return (
+                      <button
+                        key={name}
+                        type="button"
+                        title={label}
+                        aria-label={label}
+                        aria-pressed={settings.shopIconName === name}
+                        onClick={() => handleSettingChange("shopIconName", name)}
+                        className={`flex min-h-16 flex-col items-center justify-center gap-1 rounded-xl border p-2 text-xs transition-colors hover:bg-accent ${settings.shopIconName === name ? "border-primary bg-primary/10 ring-2 ring-primary/20" : "border-border bg-card"}`}
+                      >
+                        <span className="flex size-9 items-center justify-center rounded-lg" style={{ color, backgroundColor: `${color}18` }}>
+                          <Icon className="size-5" />
+                        </span>
+                        <span>{label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : null}
+              <p className="text-xs text-muted-foreground">مكتبة أيقونات ملونة مدمجة داخل البرنامج. اضغط «إظهار الأيقونات» لفتحها، واضغط مرة أخرى لإخفائها.</p>
             </div>
             <label className="space-y-2 text-right md:col-span-2">
               <span className="block text-sm font-medium text-foreground">
@@ -232,8 +227,8 @@ function AdminSettingsPage() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent dir="rtl">
-                  <SelectItem value="light">الأبيض (Light)</SelectItem>
-                  <SelectItem value="dark">الداكن (Dark)</SelectItem>
+                  <SelectItem value="light">الأبيض مع الذهبي (White / Gold)</SelectItem>
+                  <SelectItem value="dark">الأسود الداكن (Dark)</SelectItem>
                   <SelectItem value="bluegold">الأزرق والذهبي (Blue / Gold)</SelectItem>
                 </SelectContent>
               </Select>
@@ -417,54 +412,9 @@ function AdminSettingsPage() {
 
       {activeTab === "backup" ? <BackupSection /> : null}
 
-      {activeTab === "advanced" ? (
-        <div className="space-y-6">
-          <DataImportSection />
-          <Section
-            title="متقدم"
-            action={
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  variant="outline"
-                  type="button"
-                  onClick={() => void vacuumMutation.mutateAsync()}
-                  disabled={vacuumMutation.isPending}
-                >
-                  {vacuumMutation.isPending ? (
-                    <Loader2 className="animate-spin" />
-                  ) : (
-                    <Database />
-                  )}
-                  تشغيل VACUUM
-                </Button>
-                <Button variant="outline" type="button" disabled>
-                  تصدير كل البيانات (CSV) - قريباً
-                </Button>
-              </div>
-            }
-          >
-            <div className="grid gap-4 md:grid-cols-2">
-              <StatTile
-                icon={<CircleGauge className="size-4" />}
-                label="حجم ملف قاعدة البيانات"
-                value={
-                  dbSizeQuery.isLoading
-                    ? "جاري التحميل..."
-                    : dbSizeQuery.data != null
-                      ? formatBytes(dbSizeQuery.data)
-                      : "غير متاح"
-                }
-              />
-              <StatTile
-                icon={<ReceiptText className="size-4" />}
-                label="حالة الإعدادات"
-                value={isLoading ? "جاري التحميل..." : "جاهزة"}
-              />
-            </div>
-          </Section>
-        </div>
-      ) : null}
-    </div>
+      {activeTab === "notifications" ? <NotificationSettingsSection /> : null}
+
+   </div>
   );
 }
 

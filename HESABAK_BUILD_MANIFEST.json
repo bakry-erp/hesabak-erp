@@ -1,7 +1,7 @@
 {
   "product": "Hesabak ERP",
   "display_name_ar": "حسابك ERP",
-  "version": "0.2.0-local-enterprise-foundation",
+  "version": "0.1.1",
   "desktop": "Tauri 2 / Windows",
   "frontend": "React 19 / TypeScript / Vite",
   "local_engine": "Rust",

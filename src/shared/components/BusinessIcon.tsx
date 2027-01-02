@@ -1,0 +1,100 @@
+import {
+  Activity, Anchor, Archive, Award, Banknote, BarChart3, Bell,
+  Bike, BookOpen, BriefcaseBusiness, Building2, Calculator, CalendarDays,
+  Car, ChartNoAxesCombined, ChefHat, ClipboardList, Coffee, Cog, Compass,
+  Cpu, CreditCard, Factory, FileText, Fingerprint, Flame, Flower2, Folder,
+  Fuel, Gem, GraduationCap, Hammer, HardHat, HeartPulse, House, KeyRound,
+  Laptop, Leaf, Lightbulb, MapPin, Medal, Microscope, Monitor, Package,
+  Palette, PawPrint, Plane, Plug, Printer, Receipt, Rocket, Scale, School,
+  Scissors, ShieldCheck, Shirt, ShoppingBag, ShoppingCart, Sofa, Sprout,
+  Stethoscope, Store, Tag, Truck, Utensils, Wallet, Warehouse, Wrench,
+} from "lucide-react";
+import type { LucideIcon } from "lucide-react";
+
+export const businessIcons: Array<{ name: string; label: string; icon: LucideIcon }> = [
+  { name: "store", label: "متجر", icon: Store },
+  { name: "building", label: "مؤسسة", icon: Building2 },
+  { name: "briefcase", label: "أعمال", icon: BriefcaseBusiness },
+  { name: "calculator", label: "محاسبة", icon: Calculator },
+  { name: "wallet", label: "مالية", icon: Wallet },
+  { name: "banknote", label: "نقدية", icon: Banknote },
+  { name: "receipt", label: "فواتير", icon: Receipt },
+  { name: "credit-card", label: "مدفوعات", icon: CreditCard },
+  { name: "shopping-cart", label: "مبيعات", icon: ShoppingCart },
+  { name: "shopping-bag", label: "تجارة", icon: ShoppingBag },
+  { name: "package", label: "منتجات", icon: Package },
+  { name: "warehouse", label: "مخازن", icon: Warehouse },
+  { name: "truck", label: "نقل", icon: Truck },
+  { name: "car", label: "سيارات", icon: Car },
+  { name: "bike", label: "دراجات", icon: Bike },
+  { name: "factory", label: "مصنع", icon: Factory },
+  { name: "hard-hat", label: "إنشاءات", icon: HardHat },
+  { name: "hammer", label: "مقاولات", icon: Hammer },
+  { name: "wrench", label: "صيانة", icon: Wrench },
+  { name: "plug", label: "كهرباء", icon: Plug },
+  { name: "lightbulb", label: "إضاءة", icon: Lightbulb },
+  { name: "fuel", label: "وقود", icon: Fuel },
+  { name: "utensils", label: "مطاعم", icon: Utensils },
+  { name: "chef-hat", label: "مطابخ", icon: ChefHat },
+  { name: "coffee", label: "مقهى", icon: Coffee },
+  { name: "stethoscope", label: "طب", icon: Stethoscope },
+  { name: "heart-pulse", label: "رعاية صحية", icon: HeartPulse },
+  { name: "graduation-cap", label: "تعليم", icon: GraduationCap },
+  { name: "school", label: "مدرسة", icon: School },
+  { name: "microscope", label: "مختبر", icon: Microscope },
+  { name: "laptop", label: "تقنية", icon: Laptop },
+  { name: "monitor", label: "حاسبات", icon: Monitor },
+  { name: "cpu", label: "إلكترونيات", icon: Cpu },
+  { name: "printer", label: "طباعة", icon: Printer },
+  { name: "shirt", label: "ملابس", icon: Shirt },
+  { name: "scissors", label: "خياطة", icon: Scissors },
+  { name: "sofa", label: "أثاث", icon: Sofa },
+  { name: "house", label: "عقارات", icon: House },
+  { name: "key", label: "مفاتيح", icon: KeyRound },
+  { name: "palette", label: "تصميم", icon: Palette },
+  { name: "flower", label: "زهور", icon: Flower2 },
+  { name: "sprout", label: "زراعة", icon: Sprout },
+  { name: "leaf", label: "طبيعة", icon: Leaf },
+  { name: "paw", label: "حيوانات", icon: PawPrint },
+  { name: "plane", label: "سفر", icon: Plane },
+  { name: "anchor", label: "بحر", icon: Anchor },
+  { name: "map-pin", label: "مواقع", icon: MapPin },
+  { name: "book-open", label: "كتب", icon: BookOpen },
+  { name: "file-text", label: "مستندات", icon: FileText },
+  { name: "clipboard", label: "إدارة", icon: ClipboardList },
+  { name: "calendar", label: "مواعيد", icon: CalendarDays },
+  { name: "chart", label: "تحليلات", icon: ChartNoAxesCombined },
+  { name: "bar-chart", label: "إحصائيات", icon: BarChart3 },
+  { name: "shield", label: "حماية", icon: ShieldCheck },
+  { name: "fingerprint", label: "هوية", icon: Fingerprint },
+  { name: "scale", label: "قانون", icon: Scale },
+  { name: "gem", label: "مجوهرات", icon: Gem },
+  { name: "award", label: "جوائز", icon: Award },
+  { name: "medal", label: "رياضة", icon: Medal },
+  { name: "rocket", label: "مشروعات", icon: Rocket },
+  { name: "compass", label: "استشارات", icon: Compass },
+  { name: "activity", label: "خدمات", icon: Activity },
+  { name: "bell", label: "تنبيهات", icon: Bell },
+  { name: "tag", label: "تصنيفات", icon: Tag },
+  { name: "folder", label: "أرشيف", icon: Folder },
+  { name: "archive", label: "مستودع", icon: Archive },
+  { name: "flame", label: "طاقة", icon: Flame },
+  { name: "cog", label: "إعدادات", icon: Cog },
+];
+
+export function BusinessIcon({
+  name,
+  className = "h-5 w-5",
+}: {
+  name?: string;
+  className?: string;
+}) {
+  const selected = businessIcons.find((entry) => entry.name === name);
+  const selectedIndex = selected ? businessIcons.indexOf(selected) : 0;
+  const iconColors = [
+    "#d59b25", "#2563eb", "#0d9488", "#7c3aed", "#ea580c", "#0891b2",
+    "#16a34a", "#db2777", "#4f46e5", "#b45309", "#0284c7", "#65a30d",
+  ];
+  const Icon = selected?.icon ?? Store;
+  return <Icon className={className} color={iconColors[selectedIndex % iconColors.length]} aria-hidden="true" />;
+}

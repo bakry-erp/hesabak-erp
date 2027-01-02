@@ -8,6 +8,17 @@
     <link rel="apple-touch-icon" href="/icons/icon.png" />
     <link rel="manifest" href="/manifest.json" />
     <meta name="theme-color" content="#ffffff" />
+    <script>
+      (() => {
+        try {
+          const theme = localStorage.getItem("hesabak.ui.theme");
+          if (theme === "dark" || theme === "bluegold") {
+            document.documentElement.dataset.theme = theme;
+            document.documentElement.classList.add("dark");
+          }
+        } catch {}
+      })();
+    </script>
     <title>حسابك ERP</title>
   </head>
 

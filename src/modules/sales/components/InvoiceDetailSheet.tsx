@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Printer, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 
@@ -12,18 +12,11 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  generateInvoicePdf,
-  getInvoicePrintData,
-  openWhatsappWithInvoice,
-} from "@/modules/sales/api";
+import { getInvoicePrintData } from "@/modules/sales/api";
 import { ReturnDialog } from "@/modules/sales/components/ReturnDialog";
 import { StatusBadge } from "@/modules/sales/components/StatusBadge";
 import type { InvoiceDetail } from "@/modules/sales/types";
 import { getRemainingMillieme, getReturnableQty } from "@/modules/sales/utils";
-import { parseAppError } from "@/modules/items/utils";
-import { PdfPathDisplay } from "@/shared/components/PdfPathDisplay";
-import { WhatsAppIcon } from "@/shared/components/WhatsAppIcon";
 import { TableCell, TableHeadCell } from "@/shared/components/DataTable";
 import { formatDate } from "@/shared/utils/date";
 import { buildInvoicePrintHtml } from "@/modules/sales/invoicePrint";
@@ -42,14 +35,6 @@ export function InvoiceDetailSheet({
   isLoading: boolean;
 }) {
   const [returnDialogOpen, setReturnDialogOpen] = useState(false);
-  const [whatsappPdfPath, setWhatsappPdfPath] = useState<string | null>(null);
-  const [whatsappLoading, setWhatsappLoading] = useState(false);
-
-  useEffect(() => {
-    setWhatsappPdfPath(null);
-    setWhatsappLoading(false);
-  }, [invoice?.id, open]);
-
   const handlePrint = async () => {
     if (!invoice) {
       return;
@@ -60,31 +45,6 @@ export function InvoiceDetailSheet({
       printHtml(buildInvoicePrintHtml(data));
     } catch {
       toast.error("تعذر إرسال أمر الطباعة");
-    }
-  };
-
-  const handleSendWhatsapp = async () => {
-    if (!invoice) {
-      return;
-    }
-
-    setWhatsappLoading(true);
-
-    try {
-      const pdfPath = await generateInvoicePdf(invoice.id);
-      setWhatsappPdfPath(pdfPath);
-      toast.success(`تم حفظ الفاتورة في: ${pdfPath}`);
-
-      await openWhatsappWithInvoice({
-        invoiceId: invoice.id,
-        invoiceNumber: invoice.invoice_number,
-      });
-
-      toast.success("تم فتح واتساب، اختر جهة الاتصال ثم أرفق ملف PDF");
-    } catch (error) {
-      toast.error(parseAppError(error).message_ar);
-    } finally {
-      setWhatsappLoading(false);
     }
   };
 
@@ -175,26 +135,13 @@ export function InvoiceDetailSheet({
               />
             </div>
 
-            {whatsappPdfPath ? (
-              <PdfPathDisplay pdfPath={whatsappPdfPath} />
-            ) : null}
-
-            <div className="grid gap-2 sm:grid-cols-3">
+            <div className="grid gap-2 sm:grid-cols-2">
               <Button
                 variant="outline"
                 onClick={() => void handlePrint()}
-                disabled={whatsappLoading}
               >
                 <Printer />
                 طباعة الفاتورة
-              </Button>
-              <Button
-                className="bg-emerald-600 text-white hover:bg-emerald-700 hover:text-white"
-                onClick={() => void handleSendWhatsapp()}
-                disabled={whatsappLoading}
-              >
-                <WhatsAppIcon className="size-4" />
-                {whatsappLoading ? "جارٍ الإرسال..." : "إرسال واتساب"}
               </Button>
               <Button
                 variant="outline"

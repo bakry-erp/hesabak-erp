@@ -7,6 +7,7 @@ export const tabLabels: Record<TabId, string> = {
   users: "المستخدمون",
   backup: "النسخ الاحتياطي",
   advanced: "متقدم",
+  notifications: "الإشعارات",
   password: "كلمة المرور",
 };
 

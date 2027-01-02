@@ -19,6 +19,25 @@ async fn settings_table_exists(pool: &DbPool) -> Result<bool, AppError> {
     Ok(exists.0 > 0)
 }
 
+
+#[derive(serde::Serialize)]
+pub struct PublicBranding {
+    pub shop_name: String,
+    pub shop_icon_name: String,
+}
+
+/// Public, non-sensitive branding is available before login so the sign-in
+/// screen can show the same business identity as the sidebar and invoices.
+#[tauri::command]
+pub async fn get_public_branding(pool: State<'_, DbPool>) -> Result<PublicBranding, AppError> {
+    let settings = fetch_settings_map(&pool).await?;
+    Ok(PublicBranding {
+        shop_name: settings.get("shop_name").cloned().filter(|v| !v.trim().is_empty())
+            .unwrap_or_else(|| "حسابك ERP".to_owned()),
+        shop_icon_name: settings.get("shop_icon_name").cloned().unwrap_or_else(|| "store".to_owned()),
+    })
+}
+
 pub async fn fetch_settings_map(pool: &DbPool) -> Result<HashMap<String, String>, AppError> {
     if !settings_table_exists(pool).await? {
         return Ok(HashMap::new());
@@ -132,6 +151,62 @@ pub async fn get_db_file_size(
         )
     })?;
     Ok(metadata.len())
+}
+
+#[derive(Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalRuntimeInfo {
+    pub mode: String,
+    pub storage: String,
+    pub network_required: bool,
+    pub database_path: String,
+    pub data_directory: String,
+    pub file_size_bytes: u64,
+    pub schema_version: i64,
+    pub journal_mode: String,
+    pub integrity_check: String,
+    pub customers: i64,
+    pub items: i64,
+    pub invoices: i64,
+    pub sessions: i64,
+}
+
+#[tauri::command]
+pub async fn get_local_runtime_info(
+    pool: State<'_, DbPool>,
+    sessions: State<'_, SessionStore>,
+    token: Option<String>,
+) -> Result<LocalRuntimeInfo, AppError> {
+    guard::require_role(&sessions, &pool, token, guard::ANY_ROLE).await?;
+    let path = database_file_path()?;
+    let metadata = std::fs::metadata(&path).map_err(|error| AppError::new(
+        "LOCAL_DATABASE_METADATA_ERROR",
+        "تعذر قراءة ملف قاعدة البيانات المحلية",
+        &error.to_string(),
+    ))?;
+    let journal_mode: String = sqlx::query_scalar("PRAGMA journal_mode").fetch_one(&*pool).await?;
+    let schema_version: i64 = sqlx::query_scalar("PRAGMA user_version").fetch_one(&*pool).await?;
+    let integrity_check: String = sqlx::query_scalar("PRAGMA quick_check(1)").fetch_one(&*pool).await?;
+    let customers: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM customers").fetch_one(&*pool).await?;
+    let items: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM items").fetch_one(&*pool).await?;
+    let invoices: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM invoices").fetch_one(&*pool).await?;
+    let sessions_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM sessions").fetch_one(&*pool).await?;
+
+    Ok(LocalRuntimeInfo {
+        mode: "local_sqlite".to_owned(),
+        storage: "SQLite محلية داخل مجلد بيانات Windows".to_owned(),
+        network_required: false,
+        database_path: path.to_string_lossy().to_string(),
+        data_directory: path.parent().unwrap_or(std::path::Path::new("")).to_string_lossy().to_string(),
+        file_size_bytes: metadata.len(),
+        schema_version,
+        journal_mode,
+        integrity_check,
+        customers,
+        items,
+        invoices,
+        sessions: sessions_count,
+    })
 }
 
 #[tauri::command]

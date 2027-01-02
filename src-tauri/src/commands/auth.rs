@@ -15,10 +15,8 @@ use crate::{
 };
 use crate::commands::guard;
 
-/// In-memory map of active session tokens to their user id.
-///
-/// Stored as Tauri-managed state, so it survives a webview reload (the Rust
-/// process stays alive) but is intentionally cleared on a full app restart.
+/// Fast in-memory cache for tokens. Durable token hashes live in local SQLite
+/// so a WebView or Windows restart does not require an online login service.
 #[derive(Default)]
 pub struct SessionStore(Mutex<HashMap<String, i64>>);
 
@@ -120,6 +118,71 @@ pub fn verify_password(password: &str, hash: &str) -> bool {
         .unwrap_or(false)
 }
 
+async fn recover_persisted_session(pool: &DbPool, token: &str) -> Result<Option<(i64, i64)>, AppError> {
+    let candidates = sqlx::query_as::<_, (i64, i64, String)>(
+        "SELECT id, user_id, token_hash FROM auth_sessions
+         WHERE revoked_at IS NULL AND expires_at > datetime('now')
+         ORDER BY created_at DESC LIMIT 64"
+    ).fetch_all(pool).await?;
+
+    for (session_id, user_id, token_hash) in candidates {
+        if verify_password(token, &token_hash) {
+            sqlx::query("UPDATE auth_sessions SET last_seen_at=datetime('now') WHERE id=?")
+                .bind(session_id).execute(pool).await?;
+            return Ok(Some((session_id, user_id)));
+        }
+    }
+    Ok(None)
+}
+
+async fn revoke_persisted_session(pool: &DbPool, token: &str) -> Result<(), AppError> {
+    let candidates = sqlx::query_as::<_, (i64, String)>(
+        "SELECT id, token_hash FROM auth_sessions
+         WHERE revoked_at IS NULL ORDER BY created_at DESC LIMIT 128"
+    ).fetch_all(pool).await?;
+    for (session_id, token_hash) in candidates {
+        if verify_password(token, &token_hash) {
+            sqlx::query("UPDATE auth_sessions SET revoked_at=datetime('now') WHERE id=?")
+                .bind(session_id).execute(pool).await?;
+            break;
+        }
+    }
+    Ok(())
+}
+
+
+#[derive(Debug, serde::Serialize, sqlx::FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct LoginUserOption {
+    pub id: i64,
+    pub name: String,
+    pub username: String,
+    pub role: String,
+}
+
+async fn fetch_login_users(pool: &DbPool) -> Result<Vec<LoginUserOption>, AppError> {
+    sqlx::query_as::<_, LoginUserOption>(
+        "SELECT id, name, username, role FROM users
+         WHERE is_active=1
+         ORDER BY CASE role WHEN 'admin' THEN 0 WHEN 'accountant' THEN 1 ELSE 2 END, name"
+    )
+    .fetch_all(pool)
+    .await
+    .map_err(|error| {
+        eprintln!("[auth::list_login_users] Local SQLite user query failed: {error:?}");
+        AppError::new(
+            "LOGIN_USERS_UNAVAILABLE",
+            "تعذر قراءة قائمة المستخدمين من قاعدة البيانات المحلية. أعد المحاولة أو أدخل اسم المستخدم يدويًا.",
+            &format!("list_login_users failed while reading the local users table: {error}"),
+        )
+    })
+}
+
+#[tauri::command]
+pub async fn list_login_users(pool: State<'_, DbPool>) -> Result<Vec<LoginUserOption>, AppError> {
+    fetch_login_users(&pool).await
+}
+
 #[tauri::command]
 pub async fn login(
     pool: State<'_, DbPool>,
@@ -144,13 +207,28 @@ pub async fn login(
 
     let user: User = user.into();
     let token = generate_session_token();
+    let token_hash = hash_password(&token)?;
+    sqlx::query("DELETE FROM auth_sessions WHERE expires_at <= datetime('now') OR revoked_at IS NOT NULL")
+        .execute(&*pool).await?;
+    sqlx::query(
+        "INSERT INTO auth_sessions(user_id, token_hash, expires_at)
+         VALUES(?, ?, datetime('now', '+30 days'))"
+    )
+    .bind(user.id)
+    .bind(token_hash)
+    .execute(&*pool).await?;
     sessions.insert(token.clone(), user.id);
 
     Ok(AuthResponse { user, token })
 }
 
 #[tauri::command]
-pub async fn logout(sessions: State<'_, SessionStore>, token: String) -> Result<bool, AppError> {
+pub async fn logout(
+    pool: State<'_, DbPool>,
+    sessions: State<'_, SessionStore>,
+    token: String,
+) -> Result<bool, AppError> {
+    revoke_persisted_session(&pool, &token).await?;
     sessions.remove(&token);
     Ok(true)
 }
@@ -161,22 +239,24 @@ pub async fn get_current_user(
     sessions: State<'_, SessionStore>,
     token: String,
 ) -> Result<Option<User>, AppError> {
-    let Some(user_id) = sessions.user_id_for(&token) else {
+    let recovered = if let Some(user_id) = sessions.user_id_for(&token) {
+        Some((0_i64, user_id))
+    } else {
+        recover_persisted_session(&pool, &token).await?
+    };
+    let Some((session_id, user_id)) = recovered else {
         return Ok(None);
     };
+    sessions.insert(token.clone(), user_id);
 
     match get_user_record_by_id(&pool, user_id).await {
-        Ok(user) => {
-            // Only an active user keeps a valid session.
-            if user.is_active == 1 {
-                Ok(Some(user.into()))
-            } else {
-                sessions.remove(&token);
-                Ok(None)
-            }
-        }
-        Err(_) => {
+        Ok(user) if user.is_active == 1 => Ok(Some(user.into())),
+        Ok(_) | Err(_) => {
             sessions.remove(&token);
+            if session_id > 0 {
+                sqlx::query("UPDATE auth_sessions SET revoked_at=datetime('now') WHERE id=?")
+                    .bind(session_id).execute(&*pool).await?;
+            }
             Ok(None)
         }
     }
@@ -381,4 +461,68 @@ pub async fn deactivate_user(
         .await?;
 
     Ok(result.rows_affected() > 0)
+}
+
+#[cfg(test)]
+mod login_user_list_tests {
+    use super::*;
+    use sqlx::sqlite::SqlitePoolOptions;
+
+    async fn test_pool() -> DbPool {
+        SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .expect("in-memory SQLite pool should open")
+    }
+
+    #[tokio::test]
+    async fn login_user_list_returns_only_active_accounts_in_role_order() {
+        let pool = test_pool().await;
+        sqlx::query(
+            "CREATE TABLE users (
+                id INTEGER PRIMARY KEY,
+                name TEXT NOT NULL,
+                username TEXT NOT NULL,
+                role TEXT NOT NULL,
+                is_active INTEGER NOT NULL
+            )"
+        )
+        .execute(&pool)
+        .await
+        .expect("users table should be created");
+
+        sqlx::query(
+            "INSERT INTO users (id, name, username, role, is_active) VALUES
+             (1, 'Cashier', 'cashier', 'cashier', 1),
+             (2, 'Accountant', 'accountant', 'accountant', 1),
+             (3, 'Admin', 'admin', 'admin', 1),
+             (4, 'Disabled', 'disabled', 'admin', 0)"
+        )
+        .execute(&pool)
+        .await
+        .expect("test users should be inserted");
+
+        let users = fetch_login_users(&pool)
+            .await
+            .expect("active login users should be readable");
+
+        assert_eq!(
+            users.iter().map(|user| user.username.as_str()).collect::<Vec<_>>(),
+            vec!["admin", "accountant", "cashier"]
+        );
+        assert!(!users.iter().any(|user| user.username == "disabled"));
+    }
+
+    #[tokio::test]
+    async fn login_user_list_reports_a_specific_error_when_schema_is_unavailable() {
+        let pool = test_pool().await;
+        let error = fetch_login_users(&pool)
+            .await
+            .expect_err("missing users table must not be reported as an empty list");
+
+        assert_eq!(error.code, "LOGIN_USERS_UNAVAILABLE");
+        assert!(error.message_en.contains("list_login_users"));
+        assert!(error.message_en.contains("no such table"));
+    }
 }

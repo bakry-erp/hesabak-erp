@@ -10,6 +10,7 @@ use crate::{
     models::sale::InvoiceRow,
 };
 use crate::commands::{auth::SessionStore, guard};
+use crate::commands::notifications::create_local_notification;
 use crate::services::ledger::{post_customer_payment, post_expense, post_supplier_payment};
 
 // ── helpers ──────────────────────────────────────────────────────────────────
@@ -74,7 +75,7 @@ async fn create_expense_impl_as(
     )
     .bind(amount_millieme)
     .bind(category_id)
-    .bind(description)
+    .bind(description.clone())
     .bind(session_id)
     .bind(created_by)
     .execute(&mut *tx)
@@ -82,6 +83,14 @@ async fn create_expense_impl_as(
     let expense_id = result.last_insert_rowid();
     post_expense(&mut tx, expense_id, Some(created_by)).await?;
     tx.commit().await?;
+
+    let notification_body = format!("تم تسجيل مصروف بقيمة {} مليم. {}", amount_millieme, description.as_deref().unwrap_or(""));
+    if let Err(error) = create_local_notification(
+        pool, "expense", "مصروف مالي جديد", &notification_body, "info",
+        Some("expense"), Some(&expense_id.to_string())
+    ).await {
+        eprintln!("Failed to create local expense notification: {error:?}");
+    }
 
     sqlx::query_as::<_, Expense>("SELECT * FROM expenses WHERE id = ?")
         .bind(expense_id)
@@ -305,6 +314,14 @@ async fn record_customer_payment_impl_as(
     post_customer_payment(&mut tx, payment_id, balance_before.max(0).min(amount_millieme), created_by).await?;
     tx.commit().await?;
 
+    let notification_body = format!("تم تسجيل تحصيل عميل بقيمة {} مليم.", amount_millieme);
+    if let Err(error) = create_local_notification(
+        pool, "finance", "تحصيل مالي جديد", &notification_body, "info",
+        Some("payment"), Some(&payment_id.to_string())
+    ).await {
+        eprintln!("Failed to create local customer payment notification: {error:?}");
+    }
+
     sqlx::query_as::<_, Payment>("SELECT * FROM payments WHERE id = ?")
         .bind(payment_id)
         .fetch_one(pool)
@@ -373,6 +390,14 @@ async fn record_supplier_payment_impl_as(
 
     post_supplier_payment(&mut tx, payment_id, balance_before.max(0).min(amount_millieme), created_by).await?;
     tx.commit().await?;
+
+    let notification_body = format!("تم تسجيل سداد مورد بقيمة {} مليم.", amount_millieme);
+    if let Err(error) = create_local_notification(
+        pool, "finance", "سداد مورد جديد", &notification_body, "info",
+        Some("payment"), Some(&payment_id.to_string())
+    ).await {
+        eprintln!("Failed to create local supplier payment notification: {error:?}");
+    }
 
     sqlx::query_as::<_, Payment>("SELECT * FROM payments WHERE id = ?")
         .bind(payment_id)
