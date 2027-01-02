@@ -52,7 +52,11 @@ export function AppLayout() {
       if (event.defaultPrevented || event.repeat) return;
       if (event.key === "F5" && !event.ctrlKey && !event.altKey && !event.metaKey) {
         event.preventDefault();
-        if (user?.role !== "admin" || backupInProgress.current) return;
+        if (user?.role !== "admin") {
+          toast.error("النسخ الاحتياطي عبر F5 متاح للمدير فقط");
+          return;
+        }
+        if (backupInProgress.current) return;
         backupInProgress.current = true;
         setIsBackingUp(true);
         try {
