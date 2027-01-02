@@ -71,6 +71,10 @@ export function LoginPage() {
   const login = useAuthStore((state) => state.login);
   const [users, setUsers] = useState<LoginUserOption[]>([]);
   const [selectedUsername, setSelectedUsername] = useState("");
+  const [isManualUsername, setIsManualUsername] = useState(false);
+  const [userListError, setUserListError] = useState("");
+  const [userListErrorCode, setUserListErrorCode] = useState("");
+  const [usersLoadAttempt, setUsersLoadAttempt] = useState(0);
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
@@ -94,6 +98,8 @@ export function LoginPage() {
   useEffect(() => {
     let active = true;
     setIsLoading(true);
+    setUserListError("");
+    setUserListErrorCode("");
     void Promise.allSettled([
       invoke<{ shop_name: string; shop_icon_name: string }>("get_public_branding", undefined, { toast: false }),
       invoke<LoginUserOption[]>("list_login_users", undefined, { toast: false }),
@@ -111,9 +117,18 @@ export function LoginPage() {
         const activeUsers = usersResult.value ?? [];
         setUsers(activeUsers);
         const preferred = activeUsers.find((user) => user.role === "admin") ?? activeUsers[0];
-        setSelectedUsername(preferred?.username ?? "");
+        setSelectedUsername(preferred?.username ?? "admin");
+        setIsManualUsername(activeUsers.length === 0);
+        if (activeUsers.length === 0) {
+          setUserListError("لم يتم العثور على حسابات نشطة في قاعدة البيانات المحلية. يمكنك إدخال اسم المستخدم يدويًا، وسيظل التحقق من كلمة المرور إلزاميًا.");
+        }
       } else {
-        setErrorMessage("تعذر تحميل قائمة المستخدمين المحلية. تحقق من قاعدة بيانات البرنامج.");
+        const listError = parseAppError(usersResult.reason);
+        setUsers([]);
+        setSelectedUsername("admin");
+        setIsManualUsername(true);
+        setUserListError(listError.message_ar || "تعذر تحميل قائمة المستخدمين المحلية. يمكنك إدخال اسم المستخدم يدويًا.");
+        setUserListErrorCode(listError.code || "LOGIN_USERS_UNAVAILABLE");
       }
       if (licenseResult.status === "fulfilled") setLicenseStatus(licenseResult.value);
       if (deviceResult.status === "fulfilled") {
@@ -125,13 +140,13 @@ export function LoginPage() {
       setIsLoading(false);
     });
     return () => { active = false; };
-  }, []);
+  }, [usersLoadAttempt]);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setErrorMessage("");
-    if (!selectedUsername) {
-      setErrorMessage("اختر المستخدم الذي تريد الدخول به.");
+    if (!selectedUsername.trim()) {
+      setErrorMessage("أدخل اسم المستخدم أو اختر حسابًا من القائمة.");
       return;
     }
     if (!password.trim()) {
@@ -238,27 +253,62 @@ export function LoginPage() {
           <label className="block space-y-2">
             <span className="flex items-center gap-2 text-sm font-semibold">
               <UserRound className="size-4 text-primary" />
-              اختر المستخدم الذي تريد الدخول به
+              {isManualUsername ? "اسم المستخدم" : "اختر المستخدم الذي تريد الدخول به"}
             </span>
-            <select
-              value={selectedUsername}
-              onChange={(event) => setSelectedUsername(event.target.value)}
-              disabled={isLoading || users.length === 0}
-              className="h-12 w-full rounded-xl border border-primary/25 bg-background px-3 text-sm text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
-            >
-              {users.length === 0 ? <option value="">لا يوجد مستخدمون نشطون</option> : null}
-              {users.map((user) => (
-                <option key={user.id} value={user.username}>
-                  {user.name} — {roleLabels[user.role] ?? user.role}
-                </option>
-              ))}
-            </select>
-            {selectedUser ? (
+            {isManualUsername ? (
+              <Input
+                dir="ltr"
+                type="text"
+                autoComplete="username"
+                value={selectedUsername}
+                placeholder="مثال: admin"
+                onChange={(event) => setSelectedUsername(event.target.value)}
+                disabled={isLoading || isSubmitting}
+                className="h-12 rounded-xl border-primary/25 bg-background"
+              />
+            ) : (
+              <select
+                value={selectedUsername}
+                onChange={(event) => setSelectedUsername(event.target.value)}
+                disabled={isLoading || users.length === 0}
+                className="h-12 w-full rounded-xl border border-primary/25 bg-background px-3 text-sm text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+              >
+                {users.map((user) => (
+                  <option key={user.id} value={user.username}>
+                    {user.name} — {roleLabels[user.role] ?? user.role}
+                  </option>
+                ))}
+              </select>
+            )}
+            {selectedUser && !isManualUsername ? (
               <p className="text-xs text-muted-foreground">
                 اسم الدخول: <span dir="ltr" className="font-semibold">{selectedUser.username}</span>
               </p>
             ) : null}
           </label>
+
+          {userListError ? (
+            <div role="status" className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-3 text-sm text-foreground">
+              <p className="leading-6">{userListError}</p>
+              {userListErrorCode ? (
+                <p className="mt-1 text-xs text-muted-foreground">
+                  رمز التشخيص: <span dir="ltr" className="font-semibold">{userListErrorCode}</span>
+                </p>
+              ) : null}
+              <p className="mt-1 text-xs text-muted-foreground">
+                الدخول اليدوي لا يتجاوز فحص الحساب النشط وكلمة المرور داخل SQLite.
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                className="mt-3 h-9 rounded-lg"
+                disabled={isLoading}
+                onClick={() => setUsersLoadAttempt((attempt) => attempt + 1)}
+              >
+                {isLoading ? "جاري إعادة التحميل..." : "إعادة تحميل قائمة المستخدمين"}
+              </Button>
+            </div>
+          ) : null}
 
           <label className="block space-y-2">
             <span className="flex items-center gap-2 text-sm font-semibold">
